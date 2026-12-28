@@ -1,0 +1,280 @@
+.catalog .wall-start {
+  flex: none;
+  margin-left: 1.4vw;
+  min-height: 34px;
+  min-width: 28px;
+  gap: 0.3em;
+  white-space: nowrap;
+  font-size: max(13px, 0.85em);
+  color: var(--dim);
+}
+.catalog .wall-start:disabled {
+  visibility: hidden;
+}
+.catalog .wall-start svg,
+.catalog .wall-start:hover {
+  color: var(--red);
+}
+@media (max-width: 1200px) {
+  .wall-start span {
+    display: none;
+  }
+  .catalog .wall-start {
+    margin-left: 4px;
+  }
+}
+@media (max-width: 420px) {
+  .catalog .indexbar .filters {
+    gap: 2.2vw;
+  }
+}
+.catalog .layout-switch {
+  flex: none;
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: max(14px, 0.87em);
+}
+.layout-switch button {
+  min-height: 34px;
+  padding: 0 0.8em;
+  color: var(--dim);
+  white-space: nowrap;
+  border-radius: 3px;
+}
+.layout-switch button[aria-pressed="true"] {
+  background: #332720;
+  color: var(--ink);
+}
+.layout-switch [aria-pressed="true"] svg {
+  color: var(--red);
+}
+.poster-wall:not(:empty) {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(clamp(160px, 12vw, 218px), 1fr)
+  );
+  align-items: start;
+  gap: clamp(28px, 2.6vw, 54px) clamp(14px, 1.55vw, 32px);
+  padding-top: clamp(20px, 2vw, 36px);
+}
+.poster-tile {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 0;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  scroll-margin-top: calc(var(--nav) + 195px);
+}
+.poster-tile .row-cover {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 306 / 380;
+  transition:
+    transform 0.2s ease,
+    filter 180ms ease;
+}
+.poster-tile:where([data-watched="false"]:not([aria-current="true"])) .row-cover {
+  filter: grayscale(1);
+}
+@media (hover: hover) {
+  .poster-tile:hover .row-cover {
+    filter: none;
+  }
+}
+.poster-tile .row-cover::before {
+  font: 400 clamp(38px, 4.5vw, 76px)/1.4 var(--display);
+}
+.poster-tile .row-cover::after {
+  background: none;
+}
+/* An editorial still and title slip for works without a verified poster. */
+.poster-tile .row-cover[data-slip] {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: start;
+}
+.poster-tile .row-cover[data-slip]::before {
+  content: none;
+}
+.poster-tile .row-cover[data-slip] img {
+  position: relative;
+  height: 52%;
+  object-fit: cover;
+}
+.poster-tile .row-cover[data-frame] {
+  justify-content: flex-start;
+  background: #eee6d3;
+  color: #191713;
+}
+.poster-tile .row-cover[data-frame] img {
+  height: 54%;
+  flex: none;
+  object-fit: contain;
+  background: #12110e;
+}
+.poster-tile .row-cover[data-frame] .slip-title {
+  margin: auto 6cqw;
+  font-size: 11cqw;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.poster-tile .row-cover[data-frame] .slip-year {
+  width: 88%;
+  margin: 0 6cqw 4cqw;
+  border-top: 1px solid currentColor;
+  padding-top: 2cqw;
+  font-size: 5cqw;
+  font-variant-numeric: tabular-nums;
+}
+.poster-tile .row-cover[data-frame] .slip-year span {
+  float: right;
+  letter-spacing: 0.16em;
+}
+.row-cover:not(.poster-tile .row-cover) :is(.slip-title, .slip-year) {
+  display: none;
+}
+.slip-title {
+  font: 400 16cqw/1 var(--display);
+  margin: 7cqw 7cqw 3cqw;
+}
+.slip-year {
+  margin-left: 7cqw;
+  font-size: 6cqw;
+  letter-spacing: 0.12em;
+}
+.poster-tile:is(:hover, :focus-visible) .row-cover {
+  transform: translateY(-4px);
+  outline: 1px solid var(--dim);
+  outline-offset: 2px;
+}
+.poster-tile[aria-current="true"] {
+  position: relative;
+}
+.poster-tile[aria-current="true"] .row-cover {
+  outline: 2px solid var(--red);
+  outline-offset: 3px;
+}
+.poster-tile[aria-current="true"]::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -16px;
+  transform: translateX(-50%);
+  border-inline: 6px solid transparent;
+  border-top: 7px solid var(--red);
+}
+.poster-tile[aria-current="true"] :is(.poster-meta, .poster-title) {
+  color: var(--red);
+}
+.poster-tile:focus-visible {
+  outline-color: var(--ink);
+  outline-offset: 6px;
+}
+.poster-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  margin: 0.9em 0 0.38em;
+  font-size: clamp(12px, 0.88vw, 16px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.045em;
+  line-height: 1.45;
+  color: var(--dim);
+}
+.poster-seen {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  color: var(--red);
+}
+.poster-title {
+  font: 400 clamp(22px, 1.8vw, 34px)/1.07 var(--display);
+  letter-spacing: 0;
+  text-wrap: pretty;
+}
+.poster-zh {
+  color: var(--dim);
+  font-size: clamp(14px, 1.02vw, 19px);
+  margin-top: 0.24em;
+}
+.poster-ratings {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25em 0.75em;
+  margin-top: auto;
+  padding-top: 0.6em;
+  font-size: clamp(12px, 0.88vw, 16px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  line-height: 1.35;
+  color: var(--dim);
+}
+.poster-ratings > span {
+  white-space: nowrap;
+}
+.poster-ratings > span + span {
+  padding-left: 0.75em;
+  border-left: 1px solid var(--line);
+}
+.poster-ratings strong {
+  margin-left: 0.12em;
+  color: var(--ink);
+  font-size: 1.13em;
+  font-weight: 550;
+}
+.poster-ratings .sorted strong {
+  color: var(--red);
+}
+@media (max-width: 900px) {
+  .catalog .order > button {
+    padding-left: 1.5vw;
+  }
+  .layout-switch button {
+    width: 42px;
+    min-height: 40px;
+    padding: 0;
+  }
+  .layout-switch span {
+    display: none;
+  }
+}
+@media (max-width: 680px) {
+  .catalog .indexbar {
+    padding: 12px 0 9px;
+    row-gap: 9px;
+  }
+  .catalog .order > button {
+    padding-left: 0;
+    min-height: 44px;
+  }
+  .poster-wall:not(:empty) {
+    grid-template-columns: repeat(auto-fill, minmax(min(145px, 46%), 1fr));
+  }
+}
+@media (max-width: 370px) {
+  .catalog .month > svg:first-child {
+    display: none;
+  }
+  .poster-meta {
+    letter-spacing: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .poster-tile:is(:hover, :focus-visible) .row-cover {
+    transform: none;
+  }
+}

@@ -1,0 +1,27 @@
+# Dependencies, generated bundles and local verification
+node_modules/
+dist/
+coverage/
+qa/
+.DS_Store
+*.log
+.env*
+*.pem
+*.key
+*.crx
+*.zip
+.npmrc
+.openai/
+
+# Optional personal-use data. Never commit scores, downloaded images or exports.
+/src/*-ratings.json
+/src/member-thumbnails.json
+/public/art/*
+!/public/art/icon.png
+/WORK/
+/cache/
+/private/
+*.tsv
+*.tsv.gz
+*.csv
+/exports/

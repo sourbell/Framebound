@@ -1,0 +1,210 @@
+.catalog .indexbar {
+  height: auto;
+  padding: 0;
+  min-height: clamp(38px, 5svh, 46px);
+  border: none;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.catalog .indexbar h2 {
+  font-size: clamp(17px, 1.3vw, 23px);
+  letter-spacing: 0.075em;
+}
+.catalog .wall-start {
+  margin: 0;
+}
+.catalog .wall-start:disabled {
+  display: none;
+}
+.catalog-actions,
+.filter-head,
+.filter-scopes,
+.filter-order,
+.filter-foot,
+.poll-quick {
+  display: flex;
+  align-items: center;
+}
+.catalog-actions {
+  margin-left: auto;
+  gap: 20px;
+  font-size: clamp(14px, 0.98vw, 17px);
+}
+.filter-trigger {
+  anchor-name: --filters;
+  min-height: 36px;
+  color: var(--dim);
+  gap: 0.55em;
+}
+.filter-trigger[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.catalog-actions .layout-switch {
+  border: none;
+  padding: 0 0 0 16px;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  gap: 6px;
+}
+.catalog-actions .layout-switch button {
+  min-height: 30px;
+  width: 32px;
+  padding: 0;
+}
+.catalog-actions .layout-switch span {
+  display: none;
+}
+.filter-panel {
+  position: fixed;
+  position-anchor: --filters;
+  inset: auto;
+  top: anchor(bottom);
+  right: max(12px, anchor(right));
+  position-try-fallbacks: flip-block, --center-filters;
+  margin: 6px 0;
+  width: min(430px, 100vw - 24px);
+  max-height: min(90dvh, 100dvh - 24px);
+  padding: 16px 22px 19px;
+  border: 1px solid #584e43;
+  border-radius: 9px;
+  box-shadow: 0 16px 56px #000b;
+  color: var(--ink);
+  background: #191511;
+  font-size: 14px;
+  overscroll-behavior: contain;
+}
+@media (max-height: 745px) and (min-width: 1060px) {
+  .catalog .indexbar {
+    min-height: 36px;
+  }
+}
+@position-try --center-filters {
+  inset-block: 0;
+  margin-block: auto;
+}
+.filter-head,
+.filter-foot,
+.filter-order {
+  justify-content: space-between;
+}
+.filter-head strong {
+  font-size: 17px;
+  letter-spacing: 0.06em;
+}
+.filter-head button {
+  width: 32px;
+  height: 32px;
+  color: var(--dim);
+}
+.filter-scopes {
+  margin: 14px 0;
+  gap: 3px;
+  padding: 3px;
+  background: var(--bg);
+  border-radius: 6px;
+}
+.filter-scopes button {
+  flex: 1;
+  min-height: 34px;
+  border-radius: 4px;
+  color: var(--dim);
+}
+.filter-scopes button[aria-pressed="true"] {
+  background: #40291e;
+  color: var(--red);
+}
+.poll-quick {
+  margin-bottom: 14px;
+  gap: 1.5em;
+}
+.poll-quick .poll-ties {
+  margin-left: auto;
+  font-size: 13px;
+}
+.filter-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px 16px;
+}
+.filter-panel .facet-field > span {
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.filter-panel .facet-field .catalog-select {
+  min-height: 37px;
+  background: #100e0b;
+  border-color: var(--line);
+}
+.filter-order {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  color: var(--dim);
+}
+.filter-order .sort-choice {
+  border: none;
+  gap: 14px;
+  color: var(--ink);
+}
+.filter-panel .rating-caption {
+  margin-block: 6px;
+  font-size: 13px;
+}
+.filter-foot {
+  margin-top: 12px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+}
+.filter-foot button {
+  min-height: 38px;
+}
+.filter-foot button:last-child {
+  padding: 0 18px;
+  color: var(--bg);
+  background: var(--ink);
+  font-weight: 550;
+  border-radius: 4px;
+}
+.filter-foot button:last-child:hover {
+  background: var(--red);
+}
+.catalog .catalog-summary {
+  min-height: 0;
+  padding-block: 4px;
+  flex: 1 1 0;
+  min-width: 0;
+  margin-left: 12px;
+  border: none;
+  gap: 6px 12px;
+}
+@media (max-width: 860px) {
+  .catalog .catalog-summary {
+    order: 1;
+    flex-basis: 100%;
+    margin: 0;
+  }
+  .catalog .indexbar {
+    row-gap: 0;
+  }
+}
+@media (max-width: 600px) {
+  .catalog .indexbar {
+    gap: 3px;
+  }
+  .catalog-actions {
+    gap: 10px;
+  }
+  .catalog-actions .layout-switch {
+    padding-left: 8px;
+    gap: 2px;
+  }
+  .filter-trigger .sort-label {
+    display: none;
+  }
+  .filter-panel {
+    position-try-fallbacks: none;
+    inset: auto 0 10px;
+    margin-inline: auto;
+    padding: 12px 16px 16px;
+  }
+}

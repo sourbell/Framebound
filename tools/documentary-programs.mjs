@@ -1,0 +1,91 @@
+// Main works in Criterion's program order. Chinese titles include editorial
+// translations, not identifiers. Years refer to the films, not their subjects.
+export default {
+  // https://www.criterion.com/films/835-martha-graham-dance-on-film
+  406: [
+    ["A Dancer’s World", 1957, "舞者的世界"],
+    ["Appalachian Spring", 1958, "阿巴拉契亚之春"],
+    ["Night Journey", 1961, "夜之旅"],
+  ],
+  // https://www.criterion.com/films/28907-the-kennedy-films-of-robert-drew-associates
+  808: [
+    ["Primary", 1960, "初选"],
+    ["Adventures on the New Frontier", 1961, "新边疆历险记"],
+    ["Crisis", 1963, "危机"],
+    ["Faces of November", 1964, "十一月的面孔"],
+  ],
+  // https://www.criterion.com/films/29360-100-years-of-olympic-films-1912-2012
+  // Both 1938 parts of Olympia comprise one of the edition's 53 films.
+  // https://www.criterionforum.org/Review/100-years-of-olympic-films-the-criterion-collection-blu-ray
+  900: [
+    ["The Games of the V Olympiad Stockholm, 1912", 2016, "1912 年斯德哥尔摩第五届奥运会"],
+    ["The Olympic Games Held at Chamonix in 1924", 1924, "1924 年夏蒙尼冬奥会"],
+    ["The Olympic Games as They Were Practiced in Ancient Greece", 1924, "古希腊的奥林匹克运动会"],
+    ["The Olympic Games in Paris 1924", 1924, "1924 年巴黎奥运会"],
+    ["The White Stadium", 1928, "白色体育场"],
+    ["The IX Olympiad in Amsterdam", 1928, "阿姆斯特丹第九届奥运会"],
+    ["The Olympic Games, Amsterdam 1928", 1928, "1928 年阿姆斯特丹奥运会"],
+    ["Youth of the World", 1936, "世界青年"],
+    ["Olympia — Part One: Festival of the Nations / Part Two: Festival of Beauty", 1938, "奥林匹亚：民族的节日／美的祭典"],
+    ["Fight Without Hate", 1948, "没有仇恨的较量"],
+    ["XIVth Olympiad: The Glory of Sport", 1948, "第十四届奥运会：体育的荣耀"],
+    ["The VI Olympic Winter Games, Oslo 1952", 1952, "1952 年奥斯陆第六届冬奥会"],
+    ["Where the World Meets", 1952, "世界相聚之地"],
+    ["Gold and Glory", 1953, "金牌与荣耀"],
+    ["Memories of the Olympic Summer of 1952", 1954, "1952 年奥运之夏的回忆"],
+    ["White Vertigo", 1956, "白色眩晕"],
+    ["Olympic Games, 1956", 1956, "1956 年奥运会"],
+    ["The Melbourne Rendez-vous", 1957, "相约墨尔本"],
+    ["Alain Mimoun", 1959, "阿兰·米穆恩"],
+    ["The Horse in Focus", 1956, "聚焦马术"],
+    ["People, Hopes, Medals", 1960, "人们、希望与奖牌"],
+    ["The Grand Olympics", 1961, "伟大的奥运会"],
+    ["IX Olympic Winter Games, Innsbruck 1964", 1964, "1964 年因斯布鲁克第九届冬奥会"],
+    ["Tokyo Olympiad", 1965, "东京奥林匹克"],
+    ["Sensation of the Century", 1966, "世纪的轰动"],
+    ["13 Days in France", 1968, "法国十三日"],
+    ["Snows of Grenoble", 1968, "格勒诺布尔的雪"],
+    ["The Olympics in Mexico", 1969, "墨西哥奥运会"],
+    ["Sapporo Winter Olympics", 1972, "札幌冬奥会"],
+    ["Visions of Eight", 1973, "八人视点：慕尼黑的十七天"],
+    ["White Rock", 1977, "白色岩石"],
+    ["Games of the XXI Olympiad", 1977, "第二十一届奥运会"],
+    ["Olympic Spirit", 1980, "奥林匹克精神"],
+    ["O Sport, You Are Peace!", 1981, "体育，你就是和平！"],
+    ["A Turning Point", 1984, "转折点"],
+    ["16 Days of Glory", 1986, "光荣的十六天"],
+    ["Calgary ’88: 16 Days of Glory", 1989, "卡尔加里 1988：光荣的十六天"],
+    ["Seoul 1988", 1989, "汉城 1988"],
+    ["Hand in Hand", 1989, "手拉手"],
+    ["Beyond All Barriers", 1989, "跨越一切障碍"],
+    ["One Light, One World", 1992, "同一盏灯，同一个世界"],
+    ["Marathon", 1993, "马拉松"],
+    ["Lillehammer ’94: 16 Days of Glory", 1994, "利勒哈默尔 1994：光荣的十六天"],
+    ["Atlanta’s Olympic Glory", 1997, "亚特兰大的奥运荣耀"],
+    ["Nagano ’98 Olympics: Stories of Honor and Glory", 1998, "长野 1998：荣誉与辉煌的故事"],
+    ["Olympic Glory", 1999, "奥运荣耀"],
+    ["Sydney 2000: Stories of Olympic Glory", 2001, "悉尼 2000：奥运荣耀的故事"],
+    ["Salt Lake City 2002: Bud Greenspan’s Stories of Olympic Glory", 2003, "盐湖城 2002：奥运荣耀的故事"],
+    ["Bud Greenspan’s Athens 2004: Stories of Olympic Glory", 2005, "雅典 2004：奥运荣耀的故事"],
+    ["Bud Greenspan’s Torino 2006: Stories of Olympic Glory", 2007, "都灵 2006：奥运荣耀的故事"],
+    ["The Everlasting Flame", 2010, "永恒之火"],
+    ["Bud Greenspan Presents Vancouver 2010: Stories of Olympic Glory", 2010, "温哥华 2010：奥运荣耀的故事"],
+    ["First", 2012, "第一次"],
+  ],
+  // https://www.criterion.com/films/30616-scorsese-shorts
+  1030: [
+    ["Italianamerican", 1974, "意大利裔美国人"],
+    ["American Boy", 1978, "美国男孩"],
+    ["The Big Shave", 1967, "大剃刀"],
+    ["It’s Not Just You, Murray!", 1964, "不只是你，穆瑞！"],
+    ["What’s a Nice Girl Like You Doing in a Place Like This?", 1963, "你这么好的女孩在这种地方干什么？"],
+  ],
+  // https://www.criterion.com/films/34101-return-to-reason-four-films-by-man-ray
+  // https://www.festival-cannes.com/en/f/return-to-reason/
+  1291: [
+    ["Le retour à la raison", 1923, "回归理性"],
+    ["Emak bakia", 1926, "别打扰我"],
+    ["L’étoile de mer", 1928, "海星"],
+    ["Les mystères du château du dé", 1929, "骰子城堡之谜"],
+  ],
+}

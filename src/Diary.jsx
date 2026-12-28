@@ -1,0 +1,452 @@
+import { useState, useLayoutEffect, useRef } from "react";
+import {
+  BookmarkSimple,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  PencilSimple,
+  Plus,
+  TrashSimple,
+  X,
+} from "@phosphor-icons/react";
+import { categories, Memory, Links } from "./Film.jsx";
+import {
+  day,
+  label,
+  stamp,
+  editionLabel,
+  filmRef,
+  pad,
+  rankLabel,
+} from "./collection.js";
+import { filmLocations, polls } from "./polls.js";
+import { alternate } from "./artwork.js";
+import { Player } from "./Player.jsx";
+import { Program } from "./Program.jsx";
+import { coverArt, metadata, snapshots } from "./catalogue.js";
+
+function FilmLocations({ film, source, locate }) {
+  return (
+    <nav
+      className="film-locations"
+      aria-label="所在片单 · Criterion、BFI 2022 与 TSPDT"
+    >
+      {filmLocations(film).map(({ source: id, name, target, row }) => {
+        const cc = id === "criterion";
+        const heading = cc
+          ? film.parentSpine
+            ? "CC · 套装"
+            : "CC · SPINE"
+          : polls[id].brand + " · " + name;
+        const caption = <span>{heading}</span>;
+        if (target == null)
+          return (
+            <span className="location absent" key={id}>
+              {caption}
+              <span>{cc ? "未收录" : "未上榜"}</span>
+            </span>
+          );
+        const destination = cc
+          ? "Criterion 图谱"
+          : polls[id].label + " " + name;
+        const value = cc ? "#" + pad(target) : rankLabel(row);
+        return (
+          <button
+            className="location"
+            key={id}
+            aria-current={source === id ? "true" : undefined}
+            aria-label={heading + " " + value + "，在" + destination + "中查看"}
+            title={
+              "在" +
+              destination +
+              "中查看" +
+              (cc && film.parentSpine ? "套装" : "") +
+              " · " +
+              value
+            }
+            onClick={() => locate(id, target)}
+          >
+            {caption}
+            <span className="location-value">
+              {cc ? (
+                <b>{value}</b>
+              ) : (
+                <>
+                  {row.tied ? "并列第" : "第"} <b>{row.rank}</b> 名
+                </>
+              )}
+              <ArrowRight size={17} aria-hidden="true" />
+            </span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+export function Panel({
+  children,
+  close,
+  title,
+  film,
+  source,
+  locate,
+  parent,
+  dismiss: dismissPanel,
+}) {
+  const ref = useRef();
+  useLayoutEffect(() => {
+    const d = ref.current;
+    d.showModal();
+    return () => d.close();
+  }, []);
+  const dismiss = (
+    <button
+      className="close"
+      onClick={parent ? dismissPanel : close}
+      aria-label="关闭"
+    >
+      <X size={24} />
+    </button>
+  );
+  return (
+    <dialog
+      ref={ref}
+      aria-label={title}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+      onClick={(e) => {
+        if (e.target === ref.current) (parent ? dismissPanel : close)();
+      }}
+      className={film ? "wide" : ""}
+    >
+      <div className="panel">
+        {film ? (
+          <div
+            className={
+              "film-heading" +
+              (locate && !film.program ? " with-locations" : "")
+            }
+          >
+            {parent ? (
+              <button className="program-back" onClick={close}>
+                <ArrowLeft size={18} /> 返回套装 · {label(parent)}
+              </button>
+            ) : locate && film.program ? (
+              <button
+                className="eyebrow"
+                onClick={() => locate("criterion", film.spine)}
+              >
+                {editionLabel(film)} · 在图谱中查看 <ArrowRight size={16} />
+              </button>
+            ) : !locate ? (
+              <div className="eyebrow">{editionLabel(film)}</div>
+            ) : null}
+            <h2 title={title}>{title}</h2>
+            {dismiss}
+            {locate && !film.program && (
+              <FilmLocations film={film} source={source} locate={locate} />
+            )}
+          </div>
+        ) : (
+          dismiss
+        )}
+        {children}
+      </div>
+    </dialog>
+  );
+}
+
+function Cover({ art: { cover: url, local, kind = "发行封面" } }) {
+  const [visible, setVisible] = useState(false);
+  const [src, setSrc] = useState(url);
+  if (!url) return null;
+  return (
+    <details
+      className="cover"
+      onToggle={(e) => {
+        setVisible(e.currentTarget.open);
+        if (!e.currentTarget.open) setSrc(url);
+      }}
+    >
+      <summary>查看{kind}</summary>
+      {visible &&
+        (!src ? (
+          <p>{kind}暂时无法加载，收起后可重试。</p>
+        ) : (
+          <img
+            alt={kind}
+            referrerPolicy="no-referrer"
+            src={src}
+            onError={() =>
+              setSrc(src === local ? undefined : (alternate(src) ?? local))
+            }
+          />
+        ))}
+    </details>
+  );
+}
+
+export function Timeline({
+  index,
+  entries,
+  collection,
+  programState,
+  chooseMember,
+  currentKey,
+  film,
+  edit,
+  log,
+  wished,
+  marking,
+  onWish,
+}) {
+  const current = useRef(null);
+  const info = metadata(film);
+  const dated = entries.filter((entry) => entry.date).length;
+  useLayoutEffect(() => {
+    // The parent dialog must be open before it can scroll to a past viewing.
+    const frame = requestAnimationFrame(() =>
+      current.current?.scrollIntoView({ block: "nearest" }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [currentKey]);
+  return (
+    <>
+      <p>
+        {[
+          film.zh && film.title,
+          film.director,
+          !film.program &&
+            (film.poll?.yearLabel ?? film.poll?.year ?? film.year),
+        ]
+          .filter(Boolean)
+          .join("　/　")}
+      </p>
+      {!film.program &&
+      (!film.poll ||
+        info.imdb ||
+        info.douban ||
+        info.countries.length ||
+        info.genres.length) ? (
+        <div className="film-facts">
+          {(info.countries.length > 0 || info.genres.length > 0) && (
+            <div>
+              {[info.countries.join(" / "), info.genres.join(" · ")]
+                .filter(Boolean)
+                .join("　｜　")}
+            </div>
+          )}
+          {(snapshots.imdb || snapshots.douban) && (
+            <div className="film-ratings">
+              {snapshots.imdb && (
+                <span>
+                  IMDb <strong>{info.imdb?.toFixed(1) ?? "—"}</strong>{" "}
+                  {info.imdb && <small>{stamp(info.imdbDate ?? snapshots.imdb)}</small>}
+                </span>
+              )}
+              {snapshots.douban && (
+                <span>
+                  豆瓣 <strong>{info.douban?.toFixed(1) ?? "—"}</strong>{" "}
+                  {info.douban && <small>{stamp(info.doubanDate)}</small>}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      ) : null}
+      <div className="film-links">
+        {!film.program && <Player film={film} />}
+        <Links film={film} />
+      </div>
+      {film.releaseDate && (
+        <p className="hint">CC 发行　{stamp(film.releaseDate)}</p>
+      )}
+      <Cover key={film.memberKey ?? film.spine} art={coverArt(film, true)} />
+      {film.program && (
+        <Program
+          index={index}
+          film={film}
+          collection={collection}
+          state={programState}
+          choose={chooseMember}
+        />
+      )}
+      <div className="journal-head">
+        <span>
+          {film.program
+            ? entries.length
+              ? "整套看过 " + entries.length + " 次"
+              : "整套记录"
+            : entries.length
+              ? "看过 " + entries.length + " 次"
+              : "还没看过"}
+        </span>
+        {!entries.length && (
+          <button
+            className="wish"
+            disabled={marking}
+            onClick={onWish}
+            aria-pressed={wished}
+          >
+            {wished ? <Check /> : <BookmarkSimple />}
+            {wished ? "已想看" : "想看"}
+          </button>
+        )}
+        <button className="outline" onClick={log}>
+          <Plus />
+          {entries.length ? "记重看" : film.program ? "记整套看过" : "记看过"}
+        </button>
+      </div>
+      <ol className="timeline">
+        {entries.map((e, i) => {
+          const active = e.key === currentKey;
+          return (
+            <li
+              key={e.key}
+              ref={active ? current : null}
+              aria-current={active || undefined}
+            >
+              <time>
+                {stamp(e.date)}
+                <small>
+                  {!e.date
+                    ? "观看记录"
+                    : dated - i === 1
+                      ? "初看"
+                      : "第 " + (dated - i) + " 次观看"}
+                  {e.source && " · 豆瓣"}
+                </small>
+              </time>
+              <button
+                className="entry"
+                onClick={() => edit(e)}
+                aria-label={
+                  stamp(e.date) +
+                  (e.note ? "，编辑札记：" + e.note : "，写札记")
+                }
+              >
+                {e.note ? (
+                  <Memory entry={e} />
+                ) : (
+                  <span className="faint">写札记</span>
+                )}
+                <PencilSimple />
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </>
+  );
+}
+
+export function Record({
+  entry,
+  film,
+  seen,
+  save,
+  remove,
+  cancel,
+  syncOption,
+}) {
+  const [date, setDate] = useState(entry ? (entry.date ?? "") : day());
+  const [type, setType] = useState(entry?.type || "一句话");
+  const [note, setNote] = useState(entry?.note || "");
+  const [confirm, setConfirm] = useState(false);
+  const examples = {
+    一句话: "散场时，你想起了什么？",
+    颜色: "比如，暗红色的窗帘",
+    声音: "比如，楼梯间的高跟鞋声",
+    一件东西: "比如，没用上的船票",
+  };
+  const canDelete = entry && !entry.source;
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        save({
+          key: entry?.key || crypto.randomUUID(),
+          ...filmRef(film),
+          date,
+          type,
+          note: note.trim(),
+          created: entry?.created || Date.now(),
+          ...(entry?.source ? { source: entry.source, id: entry.id } : {}),
+        });
+      }}
+    >
+      <div className="eyebrow">{editionLabel(film)}</div>
+      <h2>
+        {entry
+          ? entry.note
+            ? "编辑札记"
+            : "写观影札记"
+          : seen
+            ? "追加一次重看"
+            : "记录初看"}
+      </h2>
+      <p>
+        {label(film)}　/　{film.poll?.year ?? film.year}
+      </p>
+      <label className="date-label">
+        观看日期
+        {entry?.source && !date ? (
+          <span>日期未知</span>
+        ) : (
+          <input
+            type="date"
+            disabled={!!entry?.source}
+            required
+            max={day()}
+            min="1888-01-01"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
+        )}
+      </label>
+      <p className="hint">写下散场后还记得的一个细节，也可以只记日期。</p>
+      <div className="types">
+        {Object.keys(categories).map((t) => (
+          <button
+            type="button"
+            key={t}
+            className="tab"
+            aria-pressed={type === t}
+            onClick={() => setType(t)}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+      <textarea
+        aria-label="观影札记"
+        maxLength={240}
+        placeholder={examples[type]}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+      />
+      {syncOption}
+      <div className="footer">
+        {canDelete && (
+          <button
+            className="delete"
+            type="button"
+            onClick={() => (confirm ? remove(entry) : setConfirm(true))}
+          >
+            <TrashSimple />
+            {confirm ? "确认删除" : "删除"}
+          </button>
+        )}
+        <button type="button" onClick={cancel}>
+          取消
+        </button>
+        <button className="primary" type="submit">
+          {entry?.note ? "保存修改" : note.trim() ? "保存札记" : "只记日期"}
+        </button>
+      </div>
+    </form>
+  );
+}

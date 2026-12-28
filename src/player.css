@@ -1,0 +1,130 @@
+.feature .actions,
+.film-links {
+  display: flex;
+  gap: 0.9em 1.5em;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.player-chooser {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink);
+  white-space: nowrap;
+  letter-spacing: 0.025em;
+  background: #17131080;
+  border: 1px solid #a99785;
+  border-radius: 6px;
+}
+.player-options:not([style]) {
+  visibility: hidden;
+}
+.player-chooser:focus-within,
+.player-chooser:hover {
+  border-color: var(--red);
+}
+.player-open {
+  padding: 0.27em 0.84em;
+  gap: 0.48em;
+  min-height: 2.04em;
+  line-height: 1.45;
+}
+.player-open svg,
+.player-options a svg {
+  color: var(--red);
+}
+.player-chooser > button {
+  width: 2.3em;
+  align-self: stretch;
+  border-left: 1px solid #a9978573;
+}
+.player-options {
+  inset: auto;
+  position: fixed;
+  width: min(316px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overscroll-behavior: contain;
+  padding: 6px;
+  margin: 0;
+  color: var(--ink);
+  border: 1px solid #685749;
+  border-radius: 8px;
+  background: #1a1512;
+  box-shadow: 0 10px 38px #000b;
+  font: 400 15px/1.5 var(--body);
+  pointer-events: auto;
+}
+.player-options a {
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  min-height: 44px;
+  padding: 0 10px;
+  gap: 9px;
+  border-radius: 4px;
+}
+.player-options a span {
+  color: var(--dim);
+  font-size: 14px;
+  white-space: normal;
+  text-align: right;
+}
+.player-options a:is(:hover, :focus-visible) {
+  background: #38241a;
+  outline-offset: -2px;
+}
+.player-options a:is(:hover, :focus-visible) span {
+  color: inherit;
+}
+.player-action {
+  display: grid;
+  grid-template-columns: 1fr 44px;
+}
+.player-action button {
+  color: var(--dim);
+  border-radius: 4px;
+  outline-offset: -2px;
+}
+.player-action button:is(:hover, :focus-visible) {
+  background: #38241a;
+}
+.player-action:has(a[href^="eplayerx:"]) + .player-action,
+.player-action:has(a[href^="com.feifeiduck.capyplayer:"]),
+.player-tip {
+  border-top: 1px solid var(--line);
+}
+.player-tip {
+  padding: 9px 8px 4px;
+  text-align: center;
+  white-space: normal;
+  font-size: 13px;
+  color: var(--dim);
+}
+.player-tip input {
+  background: transparent;
+  width: 100%;
+  color: var(--ink);
+  border: 0;
+}
+@media (max-width: 1050px) {
+  .feature .actions {
+    column-gap: 0.9em;
+  }
+  .feature .player-chooser {
+    font-size: 14px;
+  }
+}
+@media (max-width: 680px) {
+  .feature .actions {
+    gap: 0.6em 1em;
+  }
+  .feature .actions .outline {
+    padding-inline: 0.7em;
+  }
+  .player-open {
+    min-height: 42px;
+    padding-inline: 0.6em;
+  }
+  .player-chooser > button {
+    width: 44px;
+  }
+}

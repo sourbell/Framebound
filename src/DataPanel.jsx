@@ -1,0 +1,553 @@
+import { useState, useEffect, useRef } from "react";
+import {
+  ArrowRight,
+  Check,
+  FileArrowUp,
+  ArrowsClockwise,
+  CaretLeft,
+} from "@phosphor-icons/react";
+import {
+  importRows,
+  pad,
+  findFilm,
+  filmKey,
+  filmFor,
+  label,
+  stamp,
+  library,
+  normalize,
+  rankLabel,
+} from "./collection.js";
+import { filterPoll } from "./polls.js";
+import { withDoubanLists } from "./doubanSync.js";
+import { Reconnect } from "./DoubanControls.jsx";
+import { external } from "./Film.jsx";
+import { snapshots } from "./catalogue.js";
+
+export function DataPanel({
+  data,
+  profile,
+  switchProfile,
+  collection,
+  catalog,
+  index,
+  commit,
+  bridge,
+  syncControl,
+}) {
+  const [status, setStatus] = useState("");
+  const poll = index.poll;
+  const [error, setError] = useState("");
+  const [disconnected, setDisconnected] = useState(false);
+  const [account, setAccount] = useState("");
+  const [checking, setChecking] = useState(!!bridge);
+  const [checkAttempt, setCheckAttempt] = useState(0);
+  const [reading, setReading] = useState(false);
+  const [view, setView] = useState("home");
+  const [picked, setPicked] = useState(null);
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(50);
+  useEffect(() => {
+    setLimit(50);
+  }, [picked, query, view]);
+  const [pending, setPending] = useState(null);
+  const file = useRef();
+  const source = useRef();
+  useEffect(() => {
+    let stale = false;
+    if (bridge)
+      bridge
+        .currentUser()
+        .then((u) => {
+          if (!stale) setAccount(u || "");
+        })
+        .catch((e) => {
+          if (!stale) {
+            setError(e.message);
+            setDisconnected(e.code === "reload");
+          }
+        })
+        .finally(() => {
+          if (!stale) setChecking(false);
+        });
+    return () => {
+      stale = true;
+      source.current?.abort();
+    };
+  }, [bridge, checkAttempt]);
+  const preview = (rows, wishes) => {
+    const next = wishes
+      ? withDoubanLists(data, rows, wishes, account)
+      : { ...data, synced: rows };
+    const info = library(next, index);
+    setPending({
+      rows,
+      wishes,
+      wishMatches: info.matchedWishes.length,
+      matches: info.matched.length,
+      parts: info.matched.filter((r) => r.memberKey).length,
+      undated: rows.filter((row) => !row.date).length,
+      count: info.history.size + (poll ? info.memberHistory.size : 0),
+    });
+    setStatus("");
+  };
+  const sync = async () => {
+    setReading(true);
+    setError("");
+    setStatus("正在读取豆瓣「看过」…");
+    source.current = new AbortController();
+    try {
+      if (!bridge.syncAll) throw Error("请重新加载帧藏扩展，并刷新当前页面。");
+      const { watched, wishes } = await bridge.syncAll(
+        account,
+        (p) =>
+          setStatus(
+            (p.list === "wish" ? "「想看」" : "「看过」") +
+              "第 " +
+              p.page +
+              (p.total ? " / " + p.total : "") +
+              " 页，已读 " +
+              p.count +
+              " 条",
+          ),
+        source.current.signal,
+      );
+      source.current.signal.throwIfAborted();
+      if (!watched.length && data.synced.length)
+        throw Error("没有读到「看过」，保留了上一次的记录。");
+      preview(watched, wishes);
+    } catch (e) {
+      setDisconnected(!source.current.signal.aborted && e.code === "reload");
+      setError(
+        source.current.signal.aborted
+          ? "已停止，本地记录没有变化。"
+          : e.message,
+      );
+      setStatus("");
+    } finally {
+      setReading(false);
+    }
+  };
+  const loadFile = async (e) => {
+    const item = e.target.files?.[0];
+    e.target.value = "";
+    if (!item) return;
+    setError("");
+    try {
+      if (item.size > 5e6) throw Error("导入文件不能超过 5 MB。");
+      preview(importRows(await item.text()));
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+  const bind = (n) => {
+    commit({ ...data, bindings: { ...data.bindings, [picked.id]: n } });
+    setQuery("");
+    setPicked(null);
+  };
+  const personal = profile !== "demo";
+  const wishList = view === "matchedWishes" || view === "unmappedWishes";
+  const linked = view === "matched" || view === "matchedWishes";
+  const wishTotal = data.syncedWishes?.length || 0;
+  const partCount = collection.matched.filter((r) => r.memberKey).length;
+  const wanted = /^#?\d+$/.test(query.trim())
+    ? Number(query.trim().replace(/^#/, ""))
+    : null;
+  const list = picked
+    ? poll
+      ? filterPoll(catalog, collection, { query })
+      : [...catalog, ...index.members.values()].filter(
+          (f) =>
+            findFilm(f, query) || (f.memberKey && wanted === f.parentSpine),
+        )
+    : (collection[view] || []).filter(
+        (r) =>
+          !query ||
+          normalize(r.title).includes(normalize(query)) ||
+          r.id.includes(query),
+      );
+  if (view !== "home")
+    return (
+      <>
+        <button
+          className="back"
+          onClick={() => {
+            if (picked) setPicked(null);
+            else setView("home");
+            setQuery("");
+          }}
+        >
+          <CaretLeft /> {picked ? "返回记录" : "我的数据"}
+        </button>
+        <h2>
+          {picked
+            ? "对应哪部影片？"
+            : (wishList ? "想看" : "看过") +
+              (linked ? " · 已匹配" : " · 未匹配")}
+        </h2>
+        <p>
+          {picked
+            ? picked.title + "　" + stamp(picked.date)
+            : poll
+              ? linked
+                ? "选中记录可以更正匹配。更正后，同一部电影在不同片单里共用这条记录。"
+                : "这里只对照当前榜单，未上榜的电影也在此列。"
+              : linked
+                ? "选中记录可以更正对应的影片。套内单片不单独计入 Spine 覆盖。"
+                : "这里也包含未入选 CC 的电影。不确定的记录不会自动计入覆盖。"}
+        </p>
+        <input
+          className="lookup"
+          type="search"
+          aria-label="查找记录"
+          placeholder={
+            picked
+              ? poll
+                ? "片名、名次或 CC 编号（如 #147）"
+                : "搜索片名或 Spine 编号"
+              : "搜索豆瓣片名或条目编号"
+          }
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {picked && linked && (
+          <button onClick={() => bind(0)} className="accent">
+            取消这条匹配
+          </button>
+        )}
+        <div className="matches">
+          {list.slice(0, limit).map((r) => (
+            <button
+              key={r.id || filmKey(r)}
+              onClick={() => {
+                if (picked) bind(filmKey(r));
+                else {
+                  setQuery("");
+                  setPicked(r);
+                }
+              }}
+            >
+              <span>
+                {picked ? label(r) : r.title}
+                <small>
+                  {picked ? r.director : stamp(r.date)}　
+                  {r.poll?.year ?? r.year}
+                </small>
+              </span>
+              {poll && (picked || linked) ? (
+                <span>
+                  {rankLabel((picked ? r : filmFor(index, r)).poll)}
+                  {!picked && " " + label(filmFor(index, r))}
+                </span>
+              ) : (
+                r.memberKey && (
+                  <span>
+                    套内 · #{pad(r.parentSpine)}
+                    {!picked && " " + label(filmFor(index, r))}
+                  </span>
+                )
+              )}
+              {!poll && r.spine && (
+                <span>
+                  #{pad(r.spine)}
+                  {!picked && " " + label(index.byNumber.get(r.spine))}
+                </span>
+              )}
+              <ArrowRight />
+            </button>
+          ))}
+          {list.length > limit && (
+            <button className="load" onClick={() => setLimit(limit + 50)}>
+              继续浏览　{limit} / {list.length}
+            </button>
+          )}
+          {!list.length && <p>没有匹配的条目。</p>}
+        </div>
+      </>
+    );
+  return (
+    <>
+      <div className="eyebrow">
+        {poll ? poll.label + " · " + poll.name : "CRITERION"}
+      </div>
+      <h2>{personal ? "我的数据" : "示例数据"}</h2>
+      <p>
+        {personal
+          ? bridge
+            ? "从豆瓣导入「看过」和「想看」。重看和私人札记只保存在当前浏览器。"
+            : "个人记录只保存在当前浏览器。"
+          : "本页的观看日期和札记是示例。切换到个人片库后，示例不会计入你的覆盖。"}
+      </p>
+      {personal && !pending && !reading && syncControl}
+      {personal &&
+        !reading &&
+        !pending &&
+        (data.synced.length > 0 || wishTotal > 0) && (
+          <div className="sync-overview">
+            <small>
+              {data.account || "本地导入"}　·　{data.synced.length} 条「看过」
+            </small>
+            {data.synced.length > 0 && (
+              <>
+                <button
+                  aria-label={
+                    "看过 · 已匹配 " + collection.matched.length + " 条"
+                  }
+                  onClick={() => setView("matched")}
+                >
+                  已匹配 {collection.matched.length} 条 <ArrowRight />
+                </button>
+                <button
+                  aria-label={
+                    "看过 · 未匹配 " + collection.unmapped.length + " 条"
+                  }
+                  onClick={() => setView("unmapped")}
+                >
+                  未匹配 {collection.unmapped.length} 条 <ArrowRight />
+                </button>
+              </>
+            )}
+            {!poll && partCount > 0 && (
+              <small>
+                匹配中含 {partCount} 条套内单片，不单独计入 Spine 覆盖。
+              </small>
+            )}
+            {wishTotal > 0 && (
+              <>
+                <small>豆瓣「想看」　·　{wishTotal} 条</small>
+                <button
+                  aria-label={
+                    "想看 · 已匹配 " + collection.matchedWishes.length + " 条"
+                  }
+                  onClick={() => setView("matchedWishes")}
+                >
+                  已匹配 {collection.matchedWishes.length} 条 <ArrowRight />
+                </button>
+                <button
+                  aria-label={
+                    "想看 · 未匹配 " + collection.unmappedWishes.length + " 条"
+                  }
+                  onClick={() => setView("unmappedWishes")}
+                >
+                  未匹配 {collection.unmappedWishes.length} 条 <ArrowRight />
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      {pending ? (
+        <div className="notice">
+          <p>
+            「看过」{pending.rows.length} 条，匹配 {pending.matches} 条
+            {!poll && pending.parts
+              ? "（含 " + pending.parts + " 条套内单片）"
+              : ""}
+            。合并手动记录后覆盖 {pending.count}{" "}
+            {poll ? "部上榜电影" : "个 Spine"}。
+          </p>
+          {pending.wishes && (
+            <p>
+              「想看」{pending.wishes.length} 条，匹配 {pending.wishMatches}{" "}
+              条，不计入已看。
+              {wishTotal > 0 &&
+                !pending.wishes.length &&
+                "确认后会清空上次导入的豆瓣想看列表。"}
+            </p>
+          )}
+          {pending.undated > 0 && (
+            <p>
+              有 {pending.undated}{" "}
+              条记录未提供观看日期，已保留为「日期未知」，不计入月份筛选。
+            </p>
+          )}
+          {(data.synced.length > 0 || wishTotal > 0) && (
+            <p>确认将更新上次同步的列表。你的手动记录和札记会保留。</p>
+          )}
+          <div className="footer">
+            <button onClick={() => setPending(null)}>取消</button>
+            <button
+              className="primary"
+              onClick={() => {
+                try {
+                  const next = pending.wishes
+                    ? withDoubanLists(
+                        data,
+                        pending.rows,
+                        pending.wishes,
+                        account,
+                      )
+                    : {
+                        ...data,
+                        synced: pending.rows,
+                        account: account || "",
+                        syncedAt: Date.now(),
+                      };
+                  if (commit(next) === false) return;
+                  setPending(null);
+                  setStatus("已更新个人片库。");
+                } catch (e) {
+                  setError(e.message);
+                }
+              }}
+            >
+              <Check />
+              确认导入
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {checking ? (
+            <p role="status">正在确认豆瓣账号…</p>
+          ) : bridge ? (
+            <div className="sync-box">
+              {account ? (
+                <p>当前豆瓣账号　{account}</p>
+              ) : (
+                !error && <p>请先登录豆瓣电影，再回来确认账号。</p>
+              )}
+              {disconnected ? (
+                <Reconnect />
+              ) : data.account && account && data.account !== account ? (
+                <p>本片库已绑定其他账号，请切回原账号同步。</p>
+              ) : reading ? (
+                <button
+                  className="outline"
+                  onClick={() => source.current?.abort()}
+                >
+                  停止同步
+                </button>
+              ) : account ? (
+                <button className="outline" onClick={sync}>
+                  <ArrowsClockwise />
+                  同步「看过」和「想看」
+                </button>
+              ) : (
+                !error && (
+                  <a
+                    className="underline"
+                    href="https://movie.douban.com/"
+                    {...external}
+                  >
+                    去豆瓣登录 <ArrowRight />
+                  </a>
+                )
+              )}
+              {!disconnected &&
+                !reading &&
+                (!account || (data.account && data.account !== account)) && (
+                  <button
+                    className="outline"
+                    onClick={() => {
+                      setError("");
+                      setAccount("");
+                      setChecking(true);
+                      setCheckAttempt((n) => n + 1);
+                    }}
+                  >
+                    <ArrowsClockwise /> 重新确认账号
+                  </button>
+                )}
+            </div>
+          ) : (
+            <div className="sync-box">
+              <p>
+                本地预览不读取豆瓣账号。安装扩展后可直接同步，也可以导入自己的
+                JSON。
+              </p>
+              <input
+                type="file"
+                ref={file}
+                hidden
+                accept=".json,application/json"
+                onChange={loadFile}
+              />
+              <button className="outline" onClick={() => file.current.click()}>
+                <FileArrowUp />
+                导入观影记录
+              </button>
+              <details>
+                <summary>查看文件格式</summary>
+                <code>
+                  {JSON.stringify(
+                    [
+                      {
+                        id: "1291557",
+                        title: "花样年华",
+                        year: 2000,
+                        date: "2026-06-28",
+                      },
+                    ],
+                    null,
+                    2,
+                  )}
+                </code>
+              </details>
+            </div>
+          )}
+          {!bridge && (
+            <button
+              className="underline"
+              onClick={() => switchProfile(personal ? "demo" : "personal")}
+            >
+              {personal ? "返回示例数据" : "切换到个人片库"} <ArrowRight />
+            </button>
+          )}
+        </>
+      )}
+      {status && <p role="status">{status}</p>}
+      {error && <p role="alert">{error}</p>}
+      <details className="rating-sources">
+        <summary>评分与分类来源</summary>
+        <p>
+          类型与制片地区参考 TMDB 和 Criterion。
+          {snapshots.imdb || snapshots.douban
+            ? "评分为公开均分，不是你的个人打分。缺分不计零分，套装不合并计分。"
+            : "本版本未附带评分快照，不影响豆瓣同步和观影记录。"}
+        </p>
+        {snapshots.imdb && (
+          <>
+            <p>IMDb 快照 {stamp(snapshots.imdb)}</p>
+            <p lang="en">
+              Information courtesy of IMDb (https://www.imdb.com). Used with
+              permission.
+            </p>
+          </>
+        )}
+        {snapshots.douban && (
+          <p>
+            <a href={snapshots.doubanSource} className="underline" {...external}>
+              豆瓣评分快照
+            </a>{" "}
+            收录于 {stamp(snapshots.douban)}，单片更新日期见详情。
+          </p>
+        )}
+      </details>
+      {poll ? (
+        <p className="fineprint">
+          榜单按 {poll.brand} 官方名次排列，
+          {poll.rows.some((row) => row.tied) && "含并列"}共{" "}
+          {catalog.length.toLocaleString("en-US")}{" "}
+          部。同步的「看过」和「想看」在所有片单中共用。{" "}
+          <a href={poll.url} className="underline" {...external}>
+            {poll.brand} 原榜 ↗
+          </a>
+        </p>
+      ) : (
+        <p className="fineprint">
+          目录更新于 2026.12.26 · 收录至 #{pad(catalog.at(-1).spine)}
+          ，含套装与预告。
+          <br />
+          目录随扩展更新，豆瓣同步更新「看过」和「想看」。{" "}
+          <a
+            href="https://www.criterion.com/shop/collection/754-coming-soon/list"
+            className="underline"
+            {...external}
+          >
+            查看 CC 发行预告 ↗
+          </a>
+        </p>
+      )}
+    </>
+  );
+}

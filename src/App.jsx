@@ -1,0 +1,909 @@
+import { useCallback, useEffect, useState, useRef, useMemo } from "react";
+import {
+  ArrowUpRight,
+  DiceFive,
+  MagnifyingGlass,
+  IconContext,
+} from "@phosphor-icons/react";
+import {
+  filmKey,
+  shelfGroup,
+  indexCatalog,
+  library,
+  blank,
+  sample,
+  label,
+  day,
+  filmFor,
+  memberViewing,
+} from "./collection.js";
+import { pollIndex, polls } from "./polls.js";
+import { CollectionPicker } from "./CollectionPicker.jsx";
+import { Hero, Atlas, external } from "./Film.jsx";
+import { PulledCase } from "./Sleeve.jsx";
+import { FilmIndex } from "./Index.jsx";
+import { Timeline, Record, Panel } from "./Diary.jsx";
+import { Journey } from "./Journey.jsx";
+import { PlayerPreference } from "./Player.jsx";
+import { FullSynopsis } from "./Synopsis.jsx";
+import { subjectFor } from "./synopsis.js";
+import { DataPanel } from "./DataPanel.jsx";
+import {
+  firstWatch,
+  markSucceeded,
+  setWish,
+  writeTarget,
+} from "./doubanSync.js";
+import { MarkFeedback, MarkToggle, WishConfirm } from "./DoubanControls.jsx";
+
+const bridge = window.criterionBridge;
+const installed = location.protocol === "chrome-extension:";
+const key = (profile) => "afterimage.v1." + profile;
+const returnFilm = key("reconnectFilm");
+const icons = { weight: "light", size: 20 };
+const reduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function Wordmark() {
+  return (
+    <strong className="wordmark">
+      <i aria-hidden="true" />
+      <span>帧藏</span>
+      <span lang="en">Framebound</span>
+    </strong>
+  );
+}
+
+function storage(k, fallback) {
+  try {
+    const value = localStorage.getItem(key(k));
+    return value ? JSON.parse(value) : fallback();
+  } catch {
+    return fallback();
+  }
+}
+
+export function App() {
+  const [catalog, setCatalog] = useState(null);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fetch("./catalog.json")
+      .then((r) => r.json())
+      .then((rows) => {
+        if (!rows.length) throw Error();
+        if (live) setCatalog(rows);
+      })
+      .catch(() => {
+        if (live) setError(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (error)
+    return (
+      <div className="empty">
+        目录暂时无法加载。
+        <button onClick={() => location.reload()}>重试</button>
+      </div>
+    );
+  if (!catalog)
+    return (
+      <div className="loading" aria-label="正在打开图谱">
+        <Wordmark />
+      </div>
+    );
+  return (
+    <IconContext.Provider value={icons}>
+      <Collection catalog={catalog} />
+    </IconContext.Provider>
+  );
+}
+
+function Collection({ catalog }) {
+  const [source, setSource] = useState(() => {
+    if (!installed && new URLSearchParams(location.search).has("spine"))
+      return "criterion";
+    const last = storage("catalogueSource", () => "criterion");
+    return typeof last === "string" && Object.hasOwn(polls, last)
+      ? last
+      : "criterion";
+  });
+  const poll = polls[source];
+  const ccIndex = useMemo(() => indexCatalog(catalog), [catalog]);
+  const index = useMemo(
+    () => (poll ? pollIndex(poll, ccIndex) : ccIndex),
+    [poll, ccIndex],
+  );
+  const [profile, setProfile] = useState(() =>
+    installed ? "personal" : storage("mode", () => "demo"),
+  );
+  const [data, setData] = useState(() =>
+    storage(profile, () => (profile === "demo" ? sample(catalog) : blank())),
+  );
+  const collection = useMemo(() => library(data, index), [data, index]);
+  const works = index.films ?? catalog;
+  const history = useMemo(
+    () =>
+      poll
+        ? new Map([...collection.history, ...collection.memberHistory])
+        : collection.history,
+    [poll, collection],
+  );
+  const pendingWishes = collection.wishes;
+  // Keep only the film position in this tab. Never persist a write request
+  // or put an account, diary data or pending action in the Douban URL.
+  const [resume] = useState(() => {
+    if (!installed) return;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(returnFilm));
+      if (saved?.source !== source) return;
+      if (poll) return works.find((f) => filmKey(f) === saved.key);
+      return index.byNumber.get(saved.key) ?? index.members.get(saved.key);
+    } catch {
+      return;
+    }
+  });
+  useEffect(() => {
+    if (!installed) return;
+    try {
+      sessionStorage.removeItem(returnFilm);
+    } catch {
+      // The diary is independent of optional tab navigation state.
+    }
+  }, []);
+  const [selection, setSelection] = useState(() => {
+    if (resume) return { [source]: filmKey(resume) };
+    // Local preview links open a specific edition without writing to the diary.
+    if (!installed) {
+      const requested = Number(
+        new URLSearchParams(location.search).get("spine"),
+      );
+      if (ccIndex.byNumber.has(requested)) return { criterion: requested };
+    }
+    const last = (poll ? library(data, ccIndex) : collection).records[0];
+    return { criterion: last?.spine ?? last?.parentSpine ?? 147 };
+  });
+  const selectedWork = selection[source] ?? filmKey(works[0]);
+  // A standalone poster can belong to a shared box on the CC shelf.
+  const selected = poll
+    ? selectedWork
+    : (index.members.get(selectedWork)?.parentSpine ?? selectedWork);
+  const [shelfStep, setShelfStep] = useState(null);
+  const [panel, setPanel] = useState(() =>
+    !poll && resume?.memberKey
+      ? { view: "film", memberKey: resume.memberKey }
+      : null,
+  );
+  const [journey, setJourney] = useState(false);
+  const [search, setSearch] = useState(false);
+  const [browsing, setBrowsing] = useState(false);
+  const [raised, setRaised] = useState(false);
+  const [flash, setFlash] = useState(null);
+  const [surprise, setSurprise] = useState(false);
+  const [pulled, setPulled] = useState(null);
+  const caseMotion = useRef(null);
+  const [message, setMessage] = useState("");
+  const spin = useRef(),
+    alertTimer = useRef(),
+    catalogRef = useRef();
+  const film = index.byNumber.get(selected) ?? index.members.get(selected);
+  const entries = history.get(selected) || [];
+  const panelFilm =
+    panel?.pollFilm ??
+    (panel?.memberKey ? index.members.get(panel.memberKey) : film);
+  const panelEntries =
+    (panelFilm.memberKey
+      ? collection.memberHistory.get(panelFilm.memberKey)
+      : collection.history.get(panelFilm.spine)) || [];
+  const wishKey = filmKey(panelFilm);
+  const wished = pendingWishes.includes(wishKey);
+  const canMark = !!(installed && bridge?.mark && profile === "personal");
+  const syncEnabled = data.markDouban !== false;
+  const subjectId = useMemo(
+    () => writeTarget(data, collection, panelFilm),
+    [data, collection, panelFilm],
+  );
+  const [markStatus, setMarkStatus] = useState(null);
+  const writing = useRef(false);
+  const available = canMark && !!subjectId && !!data.account;
+  const localWish =
+    available &&
+    wished &&
+    data.wishes.includes(wishKey) &&
+    !data.syncedWishes?.some((row) => row.id === subjectId);
+  const unavailable = !subjectId
+    ? "未关联唯一豆瓣条目，仅保存在帧藏。"
+    : "请先在「我的数据」确认导入，绑定豆瓣账号。";
+  useEffect(
+    () => () => {
+      clearTimeout(spin.current);
+      clearTimeout(alertTimer.current);
+    },
+    [],
+  );
+  useEffect(() => {
+    if (journey) return;
+    const scroll = () => {
+      setBrowsing(
+        catalogRef.current?.getBoundingClientRect().top <=
+          document.querySelector("header").offsetHeight + 8,
+      );
+      setRaised(window.scrollY > 10);
+    };
+    scroll();
+    window.addEventListener("scroll", scroll, { passive: true });
+    return () => window.removeEventListener("scroll", scroll);
+  }, [journey, source]);
+  useEffect(() => {
+    const keydown = (e) => {
+      if (
+        panel ||
+        document.querySelector("[popover]:popover-open") ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)
+      )
+        return;
+      if (e.key === "/") {
+        e.preventDefault();
+        browse(true);
+      }
+      if (e.key === "Escape") {
+        if (journey) return home();
+        setSearch(false);
+        if (pulled) returnCase();
+      }
+    };
+    document.addEventListener("keydown", keydown);
+    return () => document.removeEventListener("keydown", keydown);
+  }, [panel, pulled, journey]);
+  function returnCase() {
+    const focused = document.activeElement;
+    const finish = () => {
+      setPulled(null);
+      if (document.activeElement === focused && focused?.closest(".edition"))
+        pulled?.focus({ preventScroll: true });
+    };
+    if (caseMotion.current && !reduce()) caseMotion.current(finish);
+    else finish();
+  }
+  function notice(s) {
+    setMessage(s);
+    clearTimeout(alertTimer.current);
+    alertTimer.current = setTimeout(() => setMessage(""), 3000);
+  }
+  function commit(value, mode = profile) {
+    try {
+      localStorage.setItem(key(mode), JSON.stringify(value));
+      if (!installed) localStorage.setItem(key("mode"), JSON.stringify(mode));
+    } catch {
+      notice("保存失败，请检查浏览器的本地存储空间。");
+      return false;
+    }
+    setData(value);
+    setProfile(mode);
+    return true;
+  }
+  // Make the setting and confirmed writes visible to other open archive tabs.
+  useEffect(() => {
+    if (!canMark) return;
+    const refresh = (event) => {
+      if (event.key !== key("personal") || !event.newValue) return;
+      setData(storage("personal", blank));
+      setMarkStatus((status) => (status?.busy ? status : null));
+    };
+    window.addEventListener("storage", refresh);
+    return () => window.removeEventListener("storage", refresh);
+  }, [canMark]);
+  const dismissSearch = useCallback(() => setSearch(false), []);
+  const select = useCallback(
+    (n, random = false) => {
+      clearTimeout(spin.current);
+      setFlash(null);
+      setSelection((previous) => ({ ...previous, [source]: n }));
+      if (random) setShelfStep({ key: n, range: true });
+      setPulled(null);
+      setSurprise(random);
+    },
+    [source],
+  );
+  function home() {
+    setJourney(false);
+    setPulled(null);
+    setPanel(null);
+    setSearch(false);
+    requestAnimationFrame(() =>
+      window.scrollTo({
+        top: 0,
+        behavior: journey || reduce() ? "instant" : "smooth",
+      }),
+    );
+  }
+  function switchSource(next, target) {
+    clearTimeout(spin.current);
+    setFlash(null);
+    setPulled(null);
+    setSurprise(false);
+    if (target != null) {
+      setSelection((previous) => ({ ...previous, [next]: target }));
+      setShelfStep({ key: target, range: true });
+    }
+    setSource(next);
+    setJourney(false);
+    setSearch(false);
+    setBrowsing(false);
+    setRaised(false);
+    setPanel(null);
+    setMessage("");
+    window.scrollTo({ top: 0, behavior: "instant" });
+    if (target != null) {
+      // The opener may have disappeared with the old list or the journey.
+      requestAnimationFrame(() => {
+        document
+          .querySelector(".rail .current")
+          ?.focus({ preventScroll: true });
+      });
+    }
+    try {
+      localStorage.setItem(key("catalogueSource"), JSON.stringify(next));
+    } catch {
+      // The switch still works with session-only preferences.
+    }
+  }
+  function showJourney() {
+    clearTimeout(spin.current);
+    setFlash(null);
+    setPulled(null);
+    setSearch(false);
+    setJourney(true);
+    window.scrollTo(0, 0);
+  }
+  function browse(withSearch = false) {
+    setJourney(false);
+    setSearch(withSearch);
+    requestAnimationFrame(() => {
+      catalogRef.current?.scrollIntoView({
+        behavior: journey || reduce() ? "instant" : "smooth",
+      });
+      if (withSearch)
+        catalogRef.current
+          ?.querySelector("input")
+          ?.focus({ preventScroll: true });
+    });
+  }
+  function open(view, entry) {
+    if (flash !== null) {
+      clearTimeout(spin.current);
+      setFlash(null);
+    }
+    setPanel({
+      view,
+      entry,
+      original: canMark && ["record", "wish"].includes(view) ? data : undefined,
+      pollFilm:
+        panel?.pollFilm ??
+        (poll
+          ? entry && view === "note"
+            ? filmFor(index, entry)
+            : film
+          : undefined),
+      memberKey: entry?.memberKey ?? panel?.memberKey,
+      from: panel?.view === "film" ? panel : null,
+    });
+  }
+  function cancel() {
+    if (panel?.parent) {
+      select(panel.parent.spine);
+      setPanel(panel.parent.panel);
+    } else setPanel(panel?.from || null);
+  }
+  const choose = useCallback(
+    (f, entry, query = "") => {
+      if (f.poll) {
+        select(filmKey(f));
+        setPanel({ view: "film", pollFilm: f, entry });
+        return;
+      }
+      select(filmKey(f));
+      setPanel({
+        view: "film",
+        entry,
+        query,
+        memberKey: f.memberKey,
+        parent: f.memberKey && {
+          spine: f.parentSpine,
+          panel: { view: "film", expanded: true, focusMember: f.memberKey },
+        },
+      });
+    },
+    [select],
+  );
+  function chooseMember(key, query, expanded) {
+    const parent = {
+      spine: selected,
+      panel: { ...panel, query, expanded, focusMember: key },
+    };
+    if (typeof key === "number") select(key);
+    setPanel({
+      view: "film",
+      parent,
+      memberKey: typeof key === "string" ? key : undefined,
+    });
+  }
+  function markJob(interest, recordKey) {
+    return {
+      source,
+      account: data.account,
+      id: subjectId,
+      interest,
+      key: wishKey,
+      title: label(panelFilm),
+      year: panelFilm.year,
+      recordKey,
+    };
+  }
+  async function sendMark(job) {
+    if (!canMark || writing.current || !job.id || !job.account) return;
+    writing.current = true;
+    setMessage("");
+    setMarkStatus({ busy: true, job });
+    try {
+      const result = await bridge.mark(job.account, job.id, job.interest);
+      if (result?.interest !== job.interest)
+        throw new Error("请先到豆瓣核对标记。");
+      // Apply the receipt to the latest diary, never a pre-request snapshot.
+      const latest = storage("personal", () => null);
+      if (
+        latest?.account !== job.account ||
+        latest.bindings[job.id] !== data.bindings[job.id]
+      )
+        throw new Error("豆瓣已确认，片库绑定有变化，请重新导入。");
+      const existingWatch = job.interest === "collect" && !result.changed;
+      if (
+        !commit(
+          markSucceeded(
+            latest,
+            existingWatch ? { ...job, recordKey: null } : job,
+          ),
+        )
+      )
+        throw new Error("豆瓣已确认，请重新导入最新片单。");
+      if (result.privacyUnconfirmed) {
+        setMarkStatus({
+          job,
+          noRetry: true,
+          error: "豆瓣已标记，但未确认「仅自己可见」。请到条目检查可见范围。",
+        });
+        return;
+      }
+      setMarkStatus(null);
+      if (existingWatch) {
+        notice("豆瓣已有「看过」，未改动原记录。请在导入后核对日期。");
+        return;
+      }
+      const action = {
+        wish: "已想看",
+        unwish: "已取消想看",
+        collect: "已看过",
+      }[job.interest];
+      notice("《" + job.title + "》帧藏与豆瓣均" + action);
+    } catch (error) {
+      setMarkStatus({
+        job,
+        reload: error.code === "reload",
+        error: error.message || "请到豆瓣核对标记。",
+      });
+    } finally {
+      writing.current = false;
+    }
+  }
+  function wish() {
+    if (writing.current) return;
+    if (available && syncEnabled) open("wish");
+    else applyWish(false);
+  }
+  function applyWish(sync, syncOnly = false) {
+    if (writing.current) return;
+    if (panel?.view === "wish" && panel.original !== data) {
+      cancel();
+      notice("片库已在其他页面更新，请重新确认想看状态。");
+      return;
+    }
+    if (syncOnly) {
+      if (!localWish || !syncEnabled || panel?.view !== "wish") return;
+      cancel();
+      sendMark(markJob("wish"));
+      return;
+    }
+    const linked = collection.matchedWishes.find((r) => filmKey(r) === wishKey);
+    if (!commit(setWish(data, wishKey, !wished, linked?.id ?? subjectId)))
+      return;
+    if (panel?.view === "wish") cancel();
+    setMarkStatus(null);
+    if (sync && available) {
+      sendMark(markJob(wished ? "unwish" : "wish"));
+    } else {
+      const message = wished ? "已移出想看" : "已加入想看";
+      notice(
+        !canMark
+          ? message
+          : !available && syncEnabled
+            ? message + " · " + unavailable
+            : message + " · 仅帧藏",
+      );
+    }
+  }
+  function save(record, remove = false) {
+    if (writing.current) {
+      notice("正在同步上一条标记，请稍后保存。");
+      return;
+    }
+    if (panel.original && panel.original !== data) {
+      notice("片库已在其他页面变化，请核对记录后重新打开。");
+      return;
+    }
+    const first = firstWatch(panel.entry, panelEntries.length, remove);
+    const local = data.local.filter((r) => r.key !== record.key);
+    if (!remove) local.unshift(record);
+    const linked = collection.matchedWishes.find((r) => filmKey(r) === wishKey);
+    const next =
+      first && wished
+        ? setWish(data, wishKey, false, linked?.id ?? subjectId)
+        : data;
+    if (!commit({ ...next, local })) return;
+    cancel();
+    setMarkStatus(null);
+    if (first && available && (panel.sync ?? syncEnabled)) {
+      sendMark(markJob("collect", record.key));
+      return;
+    }
+    notice(
+      remove
+        ? "已删除本地记录"
+        : panel.entry
+          ? "札记已保存"
+          : panelEntries.length
+            ? "已追加一次重看"
+            : canMark
+              ? "初看已存到帧藏 · 未同步豆瓣"
+              : "已记入观影历程",
+    );
+  }
+  function changeProfile(mode, next) {
+    const value =
+      next ||
+      storage(mode, () => (mode === "demo" ? sample(catalog) : blank()));
+    if (!commit(value, mode)) return false;
+    setMarkStatus(null);
+    const result = library(value, index);
+    if (!poll) {
+      const key =
+        result.records[0]?.spine ?? result.records[0]?.parentSpine ?? 147;
+      select(key);
+      setShelfStep({ key, range: true });
+    }
+    home();
+    notice(
+      mode === "demo"
+        ? "已回到示例数据"
+        : poll
+          ? "我的片库已更新，榜单已看 " +
+            (result.history.size + result.memberHistory.size) +
+            " 部"
+          : "我的片库已更新，覆盖 " + result.history.size + " 个 Spine",
+    );
+    return true;
+  }
+  function draw() {
+    const today = day();
+    const pool = works.filter(
+      (f) =>
+        f.kind !== "set" &&
+        (poll || !f.releaseDate || f.releaseDate <= today) &&
+        !memberViewing(f, collection),
+    );
+    const choices =
+      poll && pool.length === 1
+        ? pool
+        : pool.filter((f) => filmKey(f) !== selected);
+    if (!choices.length) return notice("目前没有其他未看影片了。");
+    const pick = choices[Math.floor(Math.random() * choices.length)];
+    const target = filmKey(pick);
+    home();
+    if (reduce()) {
+      select(target, true);
+      return;
+    }
+    const shelf = works.filter((f) => shelfGroup(f) === shelfGroup(pick));
+    const stop = shelf.length;
+    const position = shelf.indexOf(pick);
+    const roll = (i) => {
+      if (i === 0) {
+        select(target, true);
+        return;
+      }
+      setFlash(filmKey(shelf[(position - (i % stop) + stop) % stop]));
+      spin.current = setTimeout(
+        () => roll(i - 1),
+        26 + Math.round(98 / (i * 0.5)),
+      );
+    };
+    roll(15);
+  }
+  const personal = profile === "personal";
+  const feedback = message ? (
+    <div role="status" className="toast">
+      {message}
+    </div>
+  ) : (
+    markStatus && (
+      <MarkFeedback
+        status={markStatus}
+        rememberFilm={() => {
+          const { source, key } = markStatus.job;
+          try {
+            sessionStorage.setItem(returnFilm, JSON.stringify({ source, key }));
+          } catch {
+            // Still allow the user to refresh when tab storage is disabled.
+          }
+        }}
+        retry={
+          syncEnabled &&
+          !markStatus.busy &&
+          !markStatus.noRetry &&
+          data.account === markStatus.job.account &&
+          markStatus.job.key === wishKey &&
+          subjectId === markStatus.job.id &&
+          (markStatus.job.interest === "collect"
+            ? data.local.some((r) => r.key === markStatus.job.recordKey)
+            : wished === (markStatus.job.interest === "wish") &&
+              !panelEntries.length)
+            ? () => sendMark(markStatus.job)
+            : null
+        }
+        dismiss={() => setMarkStatus(null)}
+      />
+    )
+  );
+  return (
+    <PlayerPreference notice={notice}>
+      <main>
+        <header
+          className={journey || browsing ? "solid" : raised ? "raised" : ""}
+        >
+          <div className="brand">
+            <button onClick={home} aria-label="帧藏 · Framebound 首页">
+              <Wordmark />
+            </button>
+            <CollectionPicker source={source} change={switchSource} />
+          </div>
+          <nav aria-label="主导航">
+            <button
+              className="tab"
+              aria-pressed={!journey && !panel && !browsing}
+              onClick={home}
+            >
+              {poll ? poll.name : "收藏图谱"}
+            </button>
+            <button
+              className="tab"
+              aria-pressed={!journey && !panel && browsing}
+              onClick={() => browse()}
+            >
+              {poll ? "完整排名" : "全部片目"}
+            </button>
+            <button
+              className="tab"
+              aria-pressed={journey}
+              onClick={showJourney}
+            >
+              观影历程
+            </button>
+          </nav>
+          <div className="tools">
+            <button
+              onClick={() => browse(true)}
+              aria-label="搜索"
+              title="搜索片目  /"
+            >
+              <MagnifyingGlass size={25} />
+            </button>
+            <button
+              onClick={draw}
+              className="draw"
+              aria-label="给我惊喜"
+              disabled={flash !== null}
+            >
+              <DiceFive size={24} />
+              <span>给我惊喜</span>
+            </button>
+            <a
+              href="https://movie.douban.com/"
+              {...external}
+              aria-label="返回豆瓣"
+            >
+              <span>返回豆瓣</span>
+              <ArrowUpRight size={17} />
+            </a>
+          </div>
+        </header>
+        {journey ? (
+          <Journey
+            records={collection.records}
+            index={index}
+            demo={!personal}
+            choose={choose}
+            edit={(entry) => {
+              if (!poll) select(entry.spine ?? entry.parentSpine);
+              open("note", entry);
+            }}
+            sync={() => open("data")}
+            browse={() => browse()}
+          />
+        ) : (
+          <div className={poll ? "stage poll-stage" : "stage"}>
+            <Hero
+              film={film}
+              poll={poll}
+              collection={collection}
+              subject={subjectFor(film, collection.matched, data.bindings)}
+              readSynopsis={!panel && !browsing && !search && flash === null}
+              entries={entries}
+              wished={pendingWishes.includes(selected)}
+              marking={markStatus?.busy}
+              onWish={wish}
+              open={open}
+              surprise={surprise}
+            />
+            {pulled && (
+              <PulledCase
+                key={selected}
+                film={film}
+                slot={pulled}
+                dismiss={returnCase}
+                returnMotion={caseMotion}
+                open={open}
+              />
+            )}
+            <Atlas
+              key={source + profile}
+              catalog={works}
+              history={history}
+              selected={selected}
+              onStep={setShelfStep}
+              select={select}
+              keyboardEnabled={!panel && !browsing && !search && flash === null}
+              pulled={!!pulled}
+              pull={(n, slot) => {
+                if (slot === pulled) {
+                  returnCase();
+                  return;
+                }
+                select(n);
+                setShelfStep({ key: n, range: true });
+                setPulled(slot);
+              }}
+              flash={flash}
+              profile={installed && !data.syncedAt ? "extension" : profile}
+              openData={() => open("data")}
+            />
+          </div>
+        )}
+        <div ref={catalogRef} className="catalog-anchor" hidden={journey}>
+          <FilmIndex
+            key={source + profile}
+            selected={selectedWork}
+            shelfStep={shelfStep}
+            catalog={works}
+            index={index}
+            collection={collection}
+            wishes={pendingWishes}
+            choose={choose}
+            search={search}
+            dismiss={dismissSearch}
+          />
+        </div>
+        {panel && (
+          <Panel
+            key={
+              panel.view +
+              (panel.pollFilm?.poll.id ?? panel.memberKey ?? selected)
+            }
+            title={panel.view === "data" ? "我的数据" : label(panelFilm)}
+            source={source}
+            locate={panel.view === "film" ? switchSource : undefined}
+            close={cancel}
+            parent={panel.parent && index.byNumber.get(panel.parent.spine)}
+            dismiss={() => setPanel(null)}
+            film={
+              panel.view === "film" || panel.view === "synopsis"
+                ? panelFilm
+                : null
+            }
+          >
+            {panel.view === "synopsis" ? (
+              <FullSynopsis entry={panel.entry} />
+            ) : panel.view === "data" ? (
+              <DataPanel
+                bridge={bridge}
+                syncControl={
+                  canMark && (
+                    <MarkToggle
+                      checked={syncEnabled}
+                      onChange={(markDouban) => commit({ ...data, markDouban })}
+                      hint="默认用于新增、取消想看和记录初看。新标记仅自己可见，不补传历史。"
+                    />
+                  )
+                }
+                profile={profile}
+                data={personal ? data : storage("personal", blank)}
+                catalog={index.films ?? catalog}
+                index={index}
+                collection={collection}
+                commit={(d) => changeProfile("personal", d)}
+                switchProfile={(mode) => changeProfile(mode)}
+              />
+            ) : panel.view === "wish" ? (
+              <WishConfirm
+                film={panelFilm}
+                wished={wished}
+                account={data.account}
+                cancel={cancel}
+                submit={applyWish}
+                syncWish={
+                  localWish && syncEnabled ? () => applyWish(true, true) : null
+                }
+              />
+            ) : panel.view === "record" || panel.view === "note" ? (
+              <Record
+                entry={panel.entry}
+                seen={panelEntries.length}
+                film={panelFilm}
+                cancel={cancel}
+                save={save}
+                remove={(e) => save(e, true)}
+                syncOption={
+                  canMark &&
+                  firstWatch(panel.entry, panelEntries.length) &&
+                  (available ? (
+                    <MarkToggle
+                      checked={panel.sync ?? syncEnabled}
+                      onChange={(sync) => setPanel({ ...panel, sync })}
+                      hint={
+                        (panel.sync ?? syncEnabled)
+                          ? data.account +
+                            " · 仅自己可见。观看日期和札记只留在帧藏。"
+                          : "这次只保存到帧藏。"
+                      }
+                    />
+                  ) : (
+                    <p className="hint">{unavailable}</p>
+                  ))
+                }
+              />
+            ) : (
+              <Timeline
+                index={index}
+                entries={panelEntries}
+                collection={collection}
+                programState={panel}
+                chooseMember={chooseMember}
+                currentKey={panel.entry?.key}
+                film={panelFilm}
+                edit={(e) => open("note", e)}
+                log={() => open("record")}
+                wished={wished}
+                marking={markStatus?.busy}
+                onWish={wish}
+              />
+            )}
+            {feedback}
+          </Panel>
+        )}
+        {!panel && feedback}
+      </main>
+    </PlayerPreference>
+  );
+}

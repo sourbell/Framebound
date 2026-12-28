@@ -1,0 +1,715 @@
+import {
+  useState,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+} from "react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  BookmarkSimple,
+  CaretLeft,
+  CaretRight,
+  Check,
+  Plus,
+  Triangle,
+  Waveform,
+  Quotes,
+  Palette,
+  Cube,
+} from "@phosphor-icons/react";
+import {
+  adjacentSpine,
+  filmKey,
+  rankLabel,
+  rankNumber,
+  rangeLabel,
+  shelfGroup,
+  label,
+  memberViewing,
+  pad,
+  rangeSelection,
+  stamp,
+} from "./collection.js";
+import { Sleeve } from "./Sleeve.jsx";
+import { useShelfTurn } from "./useShelfTurn.js";
+import { edition } from "./editions.js";
+import { backdrop, titleLogo } from "./artwork.js";
+import { Artwork } from "./Artwork.jsx";
+import { Player } from "./Player.jsx";
+import { Synopsis } from "./Synopsis.jsx";
+
+export const categories = {
+  一句话: Quotes,
+  颜色: Palette,
+  声音: Waveform,
+  一件东西: Cube,
+};
+export function Memory({ entry }) {
+  const Icon = categories[entry.type] || Quotes;
+  return (
+    <span className="memory">
+      <Icon size={30} weight="light" />
+      <span>{entry.note}</span>
+    </span>
+  );
+}
+
+export const external = { target: "_blank", rel: "noopener noreferrer" };
+export function Links({ film }) {
+  const search =
+    film.parentSpine === 100
+      ? "Beastie Boys: " + film.title.replaceAll("’", "'")
+      : film.poll && (film.zh || film.title);
+  return (
+    <div className="links">
+      {film.poll && (
+        <a href={film.poll.url} {...external}>
+          {film.poll.brand} {film.poll.slug ? "详情" : "榜单"} <ArrowUpRight />
+        </a>
+      )}
+      {film.url && (
+        <a href={film.url} {...external}>
+          Criterion 详情 <ArrowUpRight />
+        </a>
+      )}
+      {film.douban && (
+        <a
+          href={"https://movie.douban.com/subject/" + film.douban + "/"}
+          {...external}
+        >
+          豆瓣条目 <ArrowUpRight />
+        </a>
+      )}
+      {film.doubanParts?.map((id, i) => (
+        <a
+          key={id}
+          href={"https://movie.douban.com/subject/" + id + "/"}
+          {...external}
+        >
+          豆瓣·{i === 0 ? "上部" : "下部"} <ArrowUpRight />
+        </a>
+      ))}
+      {film.doubanRelated && (
+        <a
+          href={
+            "https://movie.douban.com/subject/" + film.doubanRelated.id + "/"
+          }
+          title="仅供查阅，其他版本不参与本片同步"
+          {...external}
+        >
+          豆瓣·{film.doubanRelated.label} <ArrowUpRight />
+        </a>
+      )}
+      {!film.douban && !film.doubanParts && !film.doubanRelated && search && (
+        <a
+          href={
+            "https://search.douban.com/movie/subject_search?search_text=" +
+            encodeURIComponent(search) +
+            "&cat=1002"
+          }
+          title="未确认可用的独立条目，仅搜索，不参与同步"
+          {...external}
+        >
+          去豆瓣搜索 <ArrowUpRight />
+        </a>
+      )}
+    </div>
+  );
+}
+
+// Hero keys this subtree by spine: a late load never replaces a newer title.
+function Heading({ film }) {
+  const logo = titleLogo(film);
+  const [ready, setReady] = useState(false);
+  // Set the language before the image arrives. A slow or missing logo
+  // should not swap the title and subtitle as the reader is looking at them.
+  const chinese = logo?.language === "zh";
+  const title = chinese ? film.zh : film.title;
+  const subtitle = chinese ? film.title : film.zh;
+  const titleRef = useRef(null);
+  useLayoutEffect(() => {
+    const node = titleRef.current;
+    const frame = node.parentElement;
+    // Fit the real type, including accents, to the space beside the case.
+    // Let the browser balance the lines instead of condensing letterforms.
+    const fit = () => {
+      let high = Math.floor(parseFloat(getComputedStyle(frame).fontSize));
+      let low = 12;
+      const height = frame.clientHeight;
+      while (low < high) {
+        const size = Math.ceil((high + low) / 2);
+        node.style.fontSize = size + "px";
+        if (
+          node.offsetHeight <= height &&
+          node.scrollWidth <= frame.clientWidth
+        )
+          low = size;
+        else high = size - 1;
+      }
+      node.style.fontSize = low + "px";
+    };
+    const observer = new ResizeObserver(fit);
+    document.fonts.ready.then(() => {
+      if (node.isConnected) fit();
+    });
+    observer.observe(frame);
+    fit();
+    return () => observer.disconnect();
+  }, [title]);
+  return (
+    <>
+      <h1
+        title={title}
+        lang={chinese ? "zh" : "en"}
+        className={ready ? "art-title" : undefined}
+      >
+        <span ref={titleRef}>{title}</span>
+        {logo && (
+          <img
+            alt=""
+            className="title-logo"
+            src={logo.src}
+            srcSet={logo.srcSet}
+            referrerPolicy="no-referrer"
+            decoding="async"
+            onError={() => setReady(false)}
+            onLoad={({ currentTarget: image }) => {
+              const ratio = image.naturalWidth / image.naturalHeight;
+              setReady(
+                ratio >= 0.95 && ratio <= 9 && image.naturalWidth >= 300,
+              );
+            }}
+          />
+        )}
+      </h1>
+      <div className="film-meta">
+        {ready && logo?.alternateTitle && (
+          <strong lang="zh" aria-hidden="true">
+            {film.zh}
+          </strong>
+        )}
+        {subtitle && (
+          <strong title={subtitle} lang={chinese ? "en" : "zh"}>
+            {subtitle}
+          </strong>
+        )}
+        <span className="byline">
+          <span title={film.director}>{film.director}</span>
+          {film.year && (
+            <span>{film.poll?.yearLabel ?? film.poll?.year ?? film.year}</span>
+          )}
+        </span>
+      </div>
+    </>
+  );
+}
+
+export function Hero({
+  film,
+  poll,
+  collection,
+  subject,
+  readSynopsis,
+  entries,
+  wished,
+  marking,
+  onWish,
+  open,
+  surprise,
+}) {
+  const n = filmKey(film),
+    last = entries[0];
+  const image = film.poll?.still ?? backdrop(film);
+  const { color, ink } = edition(film);
+  const viewed = film.program?.filter((m) =>
+    memberViewing(m, collection),
+  ).length;
+  const programLink = film.program && (
+    <button className="program-link" onClick={() => open("film")}>
+      {viewed
+        ? "查看片单 · 已看 " + viewed + "/" + film.program.length + " 部"
+        : "查看收录的 " + film.program.length + " 部作品"}{" "}
+      <ArrowRight size={18} />
+    </button>
+  );
+  return (
+    <>
+      <div
+        className="backdrop"
+        key={n}
+        aria-hidden="true"
+        style={{ "--paper-tone": color, "--print": ink }}
+      >
+        <span className="plate-number">
+          {poll ? rankNumber(film.poll) : pad(n)}
+        </span>
+        {image && <Artwork key={image} src={image} kind="backdrop" />}
+      </div>
+      <section className="feature" aria-label="当前影片" key={"film" + n}>
+        <div className="eyebrow">
+          {poll ? (
+            <>
+              <a
+                className="poll-credit"
+                href={poll.url}
+                {...external}
+                title={
+                  (poll.brand === "TSPDT"
+                    ? "They Shoot Pictures, Don't They? · "
+                    : "") + poll.heading.join(" ")
+                }
+                aria-label={poll.label + " " + poll.name + " · 原榜"}
+              >
+                <b lang="en">
+                  {poll.brand === "BFI" ? "Sight and Sound" : poll.brand}
+                </b>
+                {poll.name} <ArrowUpRight size={15} />
+              </a>
+              <span>{rankLabel(film.poll)}</span>
+            </>
+          ) : (
+            "SPINE #" + pad(n)
+          )}
+          {surprise && <span>今日惊喜</span>}
+        </div>
+        <Heading film={film} />
+        {subject && (
+          <Synopsis
+            key={subject}
+            id={subject}
+            active={readSynopsis}
+            open={open}
+          />
+        )}
+        {last ? (
+          <>
+            <div className="viewing-meta">
+              {last.note ? (
+                <button
+                  className="memory-link"
+                  title={last.note}
+                  onClick={() => open("film")}
+                >
+                  <Memory entry={last} />
+                </button>
+              ) : (
+                <button className="add-note" onClick={() => open("note", last)}>
+                  写一则观影札记 <ArrowRight />
+                </button>
+              )}
+              <div className="watch-stats">
+                {programLink || <span>上次观看　{stamp(last.date)}</span>}
+                <button className="underline" onClick={() => open("film")}>
+                  看过 {entries.length} 次 <ArrowRight size={19} />
+                </button>
+              </div>
+            </div>
+            <div className="actions">
+              <button className="outline" onClick={() => open("record")}>
+                <Plus />
+                记重看
+              </button>
+              <Player film={film} />
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="unseen-meta">
+              {programLink || "还没看过"}
+              {poll ? (
+                <button className="underline" onClick={() => open("film")}>
+                  影片与记录 <ArrowRight size={18} />
+                </button>
+              ) : (
+                <Links film={film} />
+              )}
+            </div>
+            <div className="actions">
+              <button className="outline" onClick={() => open("record")}>
+                <Plus />
+                {film.program ? "记整套看过" : "记看过"}
+              </button>
+              <button
+                className={"wish" + (wished ? " accent" : "")}
+                disabled={marking}
+                onClick={onWish}
+                aria-pressed={wished}
+              >
+                {wished ? <Check /> : <BookmarkSimple />}
+                {wished ? "已想看" : "想看"}
+              </button>
+              <Player film={film} />
+            </div>
+          </>
+        )}
+      </section>
+    </>
+  );
+}
+
+export function Atlas({
+  catalog,
+  history,
+  selected,
+  onStep,
+  select,
+  keyboardEnabled,
+  pulled,
+  pull,
+  flash,
+  profile,
+  openData,
+}) {
+  const [hover, setHover] = useState(null);
+  const [picker, setPicker] = useState(false);
+  const rangeMenu = useRef(null);
+  const rangeTrigger = useRef(null);
+  const rail = useRef(null);
+  const remembered = useRef(new Map());
+  const keyTarget = useRef(null);
+  const lastStep = useRef(0);
+  const focus = flash ?? selected;
+  const ranked = !!catalog[0].poll;
+  const rangeFor = (key) => shelfGroup(catalog.find((f) => filmKey(f) === key));
+  const range = rangeFor(focus);
+  const { frame, number, turn, settle } = useShelfTurn(range, select, rangeFor);
+  const count = history.size,
+    total = catalog.length;
+  const last = catalog.at(-1).poll?.rank ?? catalog.at(-1).spine;
+  const finalRange = shelfGroup(catalog.at(-1));
+  const extended = ranked && finalRange >= 10;
+  const hasTies = ranked && catalog.some((f) => f.poll.tied);
+  useLayoutEffect(() => {
+    const menu = rangeMenu.current;
+    if (!picker || !menu || menu.scrollHeight <= menu.clientHeight) return;
+    const current = menu.querySelector("[aria-current]");
+    if (current)
+      menu.scrollTop =
+        current.offsetTop - (menu.clientHeight - current.offsetHeight) / 2;
+  }, [picker, range]);
+  function navigateRanges(e) {
+    if (!picker || e.metaKey || e.altKey || e.ctrlKey || e.shiftKey) return;
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      setPicker(false);
+      rangeTrigger.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (!extended) return;
+    const options = [...rangeMenu.current.children];
+    const current = options.indexOf(e.target);
+    const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2 };
+    let next;
+    if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = finalRange;
+    else if (Object.hasOwn(delta, e.key))
+      next = current === -1 ? range : current + delta[e.key];
+    else return;
+    e.preventDefault();
+    options[next]?.focus();
+  }
+  const start = range * 100 + 1,
+    end = Math.min(start + 99, last);
+  const films = catalog.filter((f) => shelfGroup(f) === range);
+  const preview =
+    films.find((f) => filmKey(f) === (flash ?? hover)) ??
+    films.find((f) => filmKey(f) === focus);
+  const latest = history.get(filmKey(preview))?.[0];
+  const step = useEffectEvent((e) => {
+    const direction =
+      e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    const edge = e.key === "Home" || e.key === "End";
+    if (!direction && !(edge && rail.current.contains(e.target))) return;
+    if (
+      !keyboardEnabled ||
+      picker ||
+      e.defaultPrevented ||
+      e.isComposing ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.altKey ||
+      e.shiftKey ||
+      e.target.isContentEditable ||
+      e.target.closest?.("input, textarea, select, .catalog-anchor, dialog") ||
+      document.querySelector("[popover]:popover-open")
+    )
+      return;
+    e.preventDefault();
+    // Throttle held keys only: individual taps should never be dropped.
+    if (e.repeat && e.timeStamp - lastStep.current < 150) return;
+    const next = edge
+      ? filmKey(films.at(e.key === "Home" ? 0 : -1))
+      : adjacentSpine(catalog, selected, direction);
+    if (next == null || next === selected) return;
+    lastStep.current = e.timeStamp;
+    keyTarget.current = next;
+    onStep({ key: next });
+    turn(next);
+  });
+  useEffect(() => {
+    document.addEventListener("keydown", step);
+    return () => document.removeEventListener("keydown", step);
+  }, []);
+  useLayoutEffect(() => {
+    const strip = rail.current;
+    const port = strip.parentElement;
+    const reveal = () => {
+      const bar = strip.querySelector(".current");
+      if (!bar) return;
+      const bounds = port.getBoundingClientRect();
+      const box = bar.getBoundingClientRect();
+      // A tap on a visible spine must not move the next target under the pointer.
+      if (box.left < bounds.left - 0.5 || box.right > bounds.right + 0.5) {
+        port.scrollLeft +=
+          box.left - bounds.left + (box.width - bounds.width) / 2;
+      }
+    };
+    const observer = new ResizeObserver(reveal);
+    observer.observe(port);
+    reveal();
+    return () => observer.disconnect();
+  }, [range, selected]);
+  useLayoutEffect(() => {
+    remembered.current.set(rangeFor(selected), selected);
+    setHover(null);
+    // The next button may not exist until the new shelf has mounted.
+    if (keyTarget.current === selected)
+      rail.current.querySelector(".current")?.focus({ preventScroll: true });
+    keyTarget.current = null;
+  }, [selected, range]);
+  const change = (n) => {
+    const target = rangeSelection(
+      catalog,
+      history,
+      n,
+      remembered.current.get(n),
+    );
+    if (target != null) {
+      onStep({ key: target, range: true });
+      turn(target);
+    }
+    setPicker(false);
+    setHover(null);
+  };
+  return (
+    <>
+      {ranked && (
+        <div className="poll-actions">
+          {[-1, 1].map((direction) => {
+            const next = adjacentSpine(catalog, selected, direction);
+            return (
+              <button
+                key={direction}
+                disabled={next == null || flash !== null}
+                aria-label={direction < 0 ? "上一部影片" : "下一部影片"}
+                onClick={() => {
+                  onStep({ key: next });
+                  turn(next);
+                }}
+              >
+                {direction < 0 ? <CaretLeft /> : <CaretRight />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <section className="atlas" aria-label="我的覆盖">
+        <div className="coverage-bar">
+          <div className="coverage">
+            <span>我的覆盖</span>
+            <strong>{count.toLocaleString("en-US")}</strong>
+            <span
+              className="total"
+              title={
+                ranked
+                  ? "每部上榜作品只计一次" + (hasTies ? "，含并列名次" : "")
+                  : "按独立编号计算，包含套装及已公布的预告"
+              }
+            >
+              / {total.toLocaleString("en-US")} 部
+            </span>
+            <span className="percent">
+              {((count / total) * 100).toFixed(1)}%
+            </span>
+            <button
+              className={"source" + (profile === "demo" ? "" : " active")}
+              title="查看数据来源与导入记录"
+              onClick={openData}
+            >
+              {profile === "demo"
+                ? "示例数据"
+                : profile === "personal"
+                  ? "我的数据"
+                  : "同步豆瓣"}
+            </button>
+          </div>
+          <div className="legend">
+            <span>已看</span>
+            <span>未看</span>
+          </div>
+          <div
+            className="ranges"
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget)) setPicker(false);
+            }}
+            onKeyDown={navigateRanges}
+          >
+            <button
+              aria-label={ranked ? "上一排名区间" : "上一百部"}
+              disabled={!range}
+              onClick={() => change(range - 1)}
+            >
+              <CaretLeft />
+            </button>
+            <button
+              ref={rangeTrigger}
+              className="range-choose"
+              title={
+                ranked
+                  ? "每 50 名一组" + (hasTies ? "，并列作品在同一组" : "")
+                  : undefined
+              }
+              aria-expanded={picker}
+              onClick={() => setPicker(!picker)}
+            >
+              <span className="range-window" ref={number}>
+                <span>{rangeLabel(range, last, ranked)}</span>
+              </span>
+            </button>
+            <button
+              aria-label={ranked ? "下一排名区间" : "下一百部"}
+              disabled={range === finalRange}
+              onClick={() => change(range + 1)}
+            >
+              <CaretRight />
+            </button>
+            {picker && (
+              <div
+                ref={rangeMenu}
+                className="range-menu"
+                data-extended={extended || undefined}
+              >
+                {Array.from({ length: finalRange + 1 }, (_, i) => (
+                  <button
+                    key={i}
+                    className={i === range ? "accent" : ""}
+                    aria-current={i === range ? "true" : undefined}
+                    onClick={() => {
+                      change(i);
+                      rangeTrigger.current?.focus({ preventScroll: true });
+                    }}
+                  >
+                    {rangeLabel(i, last, ranked)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="rail-window" ref={frame}>
+          <div className="rail-port">
+            <div
+              className="rail"
+              style={ranked ? { "--slots": films.length } : undefined}
+              ref={rail}
+              role="group"
+              aria-label={
+                (ranked ? "按榜单排名浏览" : "按编号浏览") +
+                "，左右方向键切换影片，回车抽取或收回，Esc 收回"
+              }
+              aria-keyshortcuts="ArrowLeft ArrowRight Home End"
+              onMouseLeave={() => setHover(null)}
+            >
+              {films.map((f, i) => {
+                const n = filmKey(f),
+                  seen = history.has(n),
+                  active = focus === n,
+                  peek = hover === n;
+                const tab =
+                  selected === n ||
+                  (flash != null && rangeFor(selected) !== range && !i);
+                return (
+                  <button
+                    key={n}
+                    className={[
+                      "spine",
+                      seen ? "seen" : "",
+                      active ? "current" : "",
+                      active && pulled ? "pulled" : "",
+                      peek ? "peek" : "",
+                    ].join(" ")}
+                    onPointerMove={(e) => {
+                      if (e.pointerType !== "touch") setHover(n);
+                    }}
+                    onFocus={(e) => {
+                      if (
+                        !keyTarget.current &&
+                        e.target.matches(":focus-visible")
+                      ) {
+                        setHover(n);
+                        e.target.scrollIntoView({
+                          block: "nearest",
+                          inline: "nearest",
+                        });
+                      }
+                    }}
+                    onBlur={() => setHover(null)}
+                    tabIndex={tab ? 0 : -1}
+                    aria-label={
+                      (ranked ? rankLabel(f.poll) : "#" + pad(n)) +
+                      " " +
+                      label(f) +
+                      (seen ? " 已看" : " 未看")
+                    }
+                    aria-pressed={selected === n}
+                    aria-expanded={active && pulled}
+                    onClick={(e) => {
+                      settle();
+                      setHover(null);
+                      pull(n, e.currentTarget);
+                    }}
+                  >
+                    <Sleeve film={f} />
+                    {active ? (
+                      <span className="indicator" aria-hidden="true">
+                        <Triangle weight="fill" size={11} />
+                      </span>
+                    ) : (
+                        ranked
+                          ? !i ||
+                            i === films.length - 1 ||
+                            (f.poll.rank % 10 === 0 &&
+                              films[i - 1]?.poll.rank !== f.poll.rank)
+                          : n === start || n === end || n % 10 === 0
+                      ) ? (
+                      <span className="rail-tick" aria-hidden="true" />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+        <div className="rail-scale">
+          <span aria-hidden="true">
+            {ranked ? rankNumber(films[0].poll) : pad(start)}
+          </span>
+          <div className="rail-preview">
+            <b>{ranked ? rankLabel(preview.poll) : "#" + pad(preview.spine)}</b>
+            <span className="rail-title" title={label(preview)}>
+              {label(preview)}
+            </span>
+            <span className="rail-date">
+              {latest ? "上次观看 " + stamp(latest.date) : "未看"}
+            </span>
+          </div>
+          <span aria-hidden="true">
+            {ranked ? rankNumber(films.at(-1).poll) : pad(end)}
+          </span>
+        </div>
+      </section>
+    </>
+  );
+}
