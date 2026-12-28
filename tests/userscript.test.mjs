@@ -54,7 +54,7 @@ test("the installable script and update metadata describe the same scoped releas
 function tab(
   t,
   path,
-  { values = new Map(), child = false, extra = "", reply } = {},
+  { values = new Map(), child = false, extra = "", reply, browserNav } = {},
 ) {
   const { document, window } = parseHTML(
     '<html><head></head><body><nav id="db-global-nav"><div class="global-nav-items">' +
@@ -76,14 +76,30 @@ function tab(
     document.readyState = "complete";
   };
   const location = new URL(path, origin);
-  const requests = [],
+  const navigation = [],
+    scrolls = [],
+    requests = [],
     pageStorage = [],
     listeners = new Map(),
     timers = new Set();
+  // Linkedom does not implement default browser navigation. Track both
+  // explicit location changes and any link targeted by a bubbling click.
+  location.reload = () => navigation.push("reload");
+  location.assign = location.replace = (url) => navigation.push(String(url));
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest("a[href]");
+    if (link && !event.defaultPrevented) navigation.push(link.href);
+  });
   t.after(() => timers.forEach(clearTimeout));
   const sandbox = {
     document,
-    location,
+    navigation: browserNav,
+    get location() {
+      return location;
+    },
+    set location(value) {
+      location.assign(value);
+    },
     URL,
     URLSearchParams,
     crypto,
@@ -93,6 +109,8 @@ function tab(
     navigator: window.navigator,
     HTMLElement: window.HTMLElement,
     HTMLIFrameElement: window.HTMLIFrameElement,
+    requestAnimationFrame: (callback) => queueMicrotask(() => callback(0)),
+    scrollTo: (...args) => scrolls.push(args),
     addEventListener: window.addEventListener,
     removeEventListener: window.removeEventListener,
     history: {
@@ -150,7 +168,16 @@ function tab(
     assert.equal(context.mark, undefined);
   };
   run();
-  return { document, location, run, requests, pageStorage, listeners };
+  return {
+    document,
+    location,
+    run,
+    requests,
+    pageStorage,
+    listeners,
+    navigation,
+    scrolls,
+  };
 }
 
 test("a normal movie page only gets one link after 豆品, never the application", (t) => {
@@ -230,6 +257,107 @@ test("the bundled personal library renders, persists a wish and follows another 
       assert.match(path, /^\/subject\/\d+\/$/);
     }
   }
+});
+
+test("全部片目 switches between list and wall without leaving Framebound", async (t) => {
+  const values = new Map();
+  const key = "afterimage.v1.catalogLayout";
+  const open = () => tab(t, "/framebound", { values });
+  const control = (page, name) =>
+    page.document.querySelector('.layout-switch [aria-label="' + name + '"]');
+  const check = async (page, layout) => {
+    const wall = layout === "wall";
+    await waitFor(t, () => {
+      assert.equal(
+        control(page, "列表")?.getAttribute("aria-pressed"),
+        String(!wall),
+      );
+      assert.equal(
+        control(page, "海报墙")?.getAttribute("aria-pressed"),
+        String(wall),
+      );
+      assert.ok(
+        page.document.querySelector(
+          wall ? ".poster-wall > [data-work]" : ".catalog-list > [data-work]",
+        ),
+      );
+    });
+    assert.equal(page.location.href, origin + "/framebound");
+    assert.deepEqual(page.navigation, []);
+    assert.deepEqual(page.scrolls, []);
+    assert.deepEqual(page.pageStorage, []);
+    assert.ok(page.requests.every(([, method]) => method === "GET"));
+    assert.equal(values.has(personal), false);
+  };
+  const first = open();
+  await check(first, "list");
+  const root = first.document.querySelector("#root");
+  const anchor = root.querySelector(".catalog-anchor");
+  let browsed = false;
+  anchor.scrollIntoView = () => {
+    browsed = true;
+  };
+  Array.from(root.querySelectorAll("nav .tab"))
+    .find((button) => button.textContent === "全部片目")
+    .click();
+  await waitFor(t, () => assert.equal(browsed, true));
+  for (const layout of ["wall", "list", "wall"]) {
+    control(first, layout === "wall" ? "海报墙" : "列表")
+      .querySelector("span")
+      .click();
+    await check(first, layout);
+    assert.equal(values.get(key), layout);
+    assert.equal(first.document.querySelector("#root"), root);
+  }
+  const second = open();
+  await check(second, "wall");
+  control(second, "列表").click();
+  await check(second, "list");
+  assert.equal(values.get(key), "list");
+  await check(open(), "list");
+});
+
+test("late injection blocks only the 404 countdown, not normal navigation", async (t) => {
+  const browserNav = new EventTarget();
+  const page = tab(t, "/framebound", {
+    extra: '<span id="f3s">3</span>秒后 <a href="/">返回首页</a>',
+    browserNav,
+  });
+  const navigate = (overrides = {}) => {
+    const event = Object.assign(new Event("navigate", { cancelable: true }), {
+      destination: { url: origin + "/" },
+      navigationType: "push",
+      userInitiated: false,
+      sourceElement: null,
+      ...overrides,
+    });
+    return browserNav.dispatchEvent(event);
+  };
+  await waitFor(t, () =>
+    assert.ok(page.document.querySelector(".layout-switch")),
+  );
+  page.document.querySelector('[aria-label="海报墙"]').click();
+  await waitFor(t, () =>
+    assert.ok(page.document.querySelector(".poster-wall")),
+  );
+  assert.equal(navigate({ userInitiated: true }), true);
+  assert.equal(navigate({ navigationType: "traverse" }), true);
+  assert.equal(
+    navigate({
+      sourceElement: page.document.querySelector('a[aria-label="返回豆瓣"]'),
+    }),
+    true,
+  );
+  assert.equal(
+    navigate({ destination: { url: origin + "/subject/1291557/" } }),
+    true,
+  );
+  assert.equal(
+    navigate(),
+    false,
+    "Douban's old timer should not replace the catalogue",
+  );
+  assert.equal(navigate(), true, "do not keep intercepting future navigations");
 });
 
 test("the userscript previews both simulated lists before saving a confirmed import", async (t) => {

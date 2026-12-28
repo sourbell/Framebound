@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         帧藏 · Framebound
 // @namespace    https://github.com/sourbell/Framebound
-// @version      0.1.44
+// @version      0.1.45
 // @description  在豆瓣电影中切换 Criterion、BFI《视与听》2022 影评人榜和导演榜、TSPDT 2026 千片榜，查看自己的观影记录。
 // @author       sourbell
 // @homepageURL  https://github.com/sourbell/Framebound
@@ -539,12 +539,25 @@
       }
     };
   }
+  function guardCountdown() {
+    const nav = window.navigation;
+    if (!nav) return;
+    function onNavigate(event) {
+      if (!event.cancelable || event.userInitiated || event.sourceElement || !["push", "replace"].includes(event.navigationType) || event.destination.url !== location.origin + "/")
+        return;
+      event.preventDefault();
+      nav.removeEventListener("navigate", onNavigate);
+    }
+    nav.addEventListener("navigate", onNavigate);
+  }
   mountDouban("帧藏 · Framebound", (client) => {
+    const countdown = document.getElementById("f3s");
     document.open();
     document.write(
       '<!doctype html><html lang="zh-CN" data-framebound-userscript><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#0c0a09"><title>帧藏 · Framebound</title></head><body><div id="root"></div></body></html>'
     );
     document.close();
+    if (countdown) guardCountdown();
     renderFramebound(client);
   });
 })();
