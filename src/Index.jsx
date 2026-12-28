@@ -30,6 +30,7 @@ import {
   snapshots,
 } from "./catalogue.js";
 import { CatalogueTools } from "./CatalogueTools.jsx";
+import { CrossRanks } from "./Intersection.jsx";
 import { settings } from "./runtime.js";
 import "./poster-wall.css";
 
@@ -68,6 +69,9 @@ const CatalogueItem = memo(function CatalogueItem({
   const { film: f, entry: watched, wished, count, score, latest } = row;
   const progressLabel = count && "套内 " + count + "/" + f.program.length;
   const hits = row.candidates || [];
+  const ranks = row.locations && (
+    <CrossRanks locations={row.locations} film={f} poll={poll} />
+  );
   const reference = poll
     ? rankLabel(f.poll)
     : (f.memberKey ? "套内 " : "") + "#" + pad(f.spine ?? f.parentSpine);
@@ -128,7 +132,8 @@ const CatalogueItem = memo(function CatalogueItem({
           {f.poll?.title ?? f.title}
         </span>
         {f.zh && <span className="poster-zh">{f.zh}</span>}
-        {poll && f.poll.cc && (
+        {ranks}
+        {!ranks && poll && f.poll.cc && (
           <span className="poll-edition">
             {f.spine ? "CC #" + pad(f.spine) : "CC 套内"}
           </span>
@@ -147,6 +152,7 @@ const CatalogueItem = memo(function CatalogueItem({
         entry={watched}
         wished={wished}
         badge={badge}
+        ranks={ranks}
         choose={choose}
       />
     );
@@ -173,6 +179,7 @@ const CatalogueItem = memo(function CatalogueItem({
           )}
         </span>
         {match}
+        {ranks}
       </span>
       <span className="director">
         {f.director || info?.countries[0] || "—"}
@@ -236,7 +243,7 @@ export const FilmIndex = memo(function FilmIndex({
     desc: false,
   });
   const [top, setTop] = useState(0);
-  const [cc, setCc] = useState(false);
+  const [intersection, setIntersection] = useState([]);
   const [query, setQuery] = useState("");
   // Only committed shelf actions move the catalogue. Opening a catalogue
   // detail must keep its own scroll position and the originating tile.
@@ -309,23 +316,25 @@ export const FilmIndex = memo(function FilmIndex({
     setShelfKey(selected);
     setPage(null);
     scrollToResults();
-  }, [state, facets, search, query, sort, desc, top, cc]);
-  const rows = useMemo(
+  }, [state, facets, search, query, sort, desc, top, intersection]);
+  const matchState = intersection.length ? "全部" : state;
+  const matches = useMemo(
     () =>
       browseCatalogue(model, collection, {
-        state,
+        // Watch tabs share a denominator: one row per matching film.
+        state: matchState,
         wishes,
         query: search ? query : "",
         facets,
         sort,
         desc,
         top,
-        cc,
+        intersection,
       }),
     [
       model,
       collection,
-      state,
+      matchState,
       wishes,
       search,
       query,
@@ -333,14 +342,19 @@ export const FilmIndex = memo(function FilmIndex({
       sort,
       desc,
       top,
-      cc,
+      intersection,
     ],
   );
+  const rows = useMemo(() => {
+    if (!intersection.length || state === "全部") return matches;
+    if (state === "想看") return matches.filter((row) => row.wished);
+    return matches.filter((row) => !!row.entry === (state === "已看"));
+  }, [intersection, matches, state]);
   const byShelf =
     !search &&
     state === "全部" &&
     !top &&
-    !cc &&
+    !intersection.length &&
     !desc &&
     sort === (poll ? "rank" : "spine") &&
     !Object.values(facets).some(Boolean);
@@ -394,7 +408,7 @@ export const FilmIndex = memo(function FilmIndex({
   }
   const clearFilters = () => {
     setTop(0);
-    setCc(false);
+    setIntersection([]);
     setFacets(initialFacets);
     setState("全部");
   };
@@ -410,6 +424,10 @@ export const FilmIndex = memo(function FilmIndex({
         month: next === "套装" ? facets.month : "",
         unfold: next === "套装" ? false : facets.unfold,
       });
+  }
+  function intersect(next) {
+    if (next.length && state === "套装") setState("全部");
+    setIntersection(next);
   }
   return (
     <section
@@ -458,8 +476,10 @@ export const FilmIndex = memo(function FilmIndex({
           poll={poll}
           top={top}
           setTop={setTop}
-          cc={cc}
-          setCc={setCc}
+          intersection={intersection}
+          intersect={intersect}
+          matches={matches}
+          searching={search && !!query.trim()}
           watchState={watchState}
           clearFilters={clearFilters}
           state={state}

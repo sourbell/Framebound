@@ -110,7 +110,8 @@ function tab(
     navigator: window.navigator,
     HTMLElement: window.HTMLElement,
     HTMLIFrameElement: window.HTMLIFrameElement,
-    requestAnimationFrame: (callback) => queueMicrotask(() => callback(0)),
+    requestAnimationFrame: (callback) => setTimeout(() => callback(0), 0),
+    cancelAnimationFrame: clearTimeout,
     innerWidth: 1200,
     innerHeight: 850,
     scrollTo: (...args) => scrolls.push(args),
@@ -325,6 +326,63 @@ test("全部片目 switches between list and wall without leaving Framebound", a
   await check(second, "list");
   assert.equal(values.get(key), "list");
   await check(open(), "list");
+});
+
+test("片单交集 keeps ranks and watch filters across layouts, collapse and reset", async (t) => {
+  const library = JSON.stringify({
+    local: [{ spine: 147, key: "seen", date: "2024-03-15" }],
+    wishes: [2],
+    synced: [],
+    bindings: {},
+  });
+  const values = new Map([[personal, library]]);
+  const { document, navigation } = await readyTab(t, values);
+  const find = (selector) => document.querySelector(selector);
+  const click = (selector) => find(selector).click();
+  const checked = () =>
+    document.querySelectorAll(
+      '.intersection-panel button[data-source][aria-pressed="true"]',
+    ).length;
+  const love = '[data-work="147"]';
+  const samurai = '[data-work="2"]';
+  click(".intersection-trigger");
+  await waitFor(t, () => assert.ok(find(".intersection-panel")));
+  assert.equal(checked(), 0);
+  click('.intersection-panel [data-source="bfi-2022-critics"]');
+  await waitFor(t, () => assert.equal(checked(), 1));
+  assert.match(find(".intersection-count").textContent, /157\s*部/);
+  assert.match(find(love + " .cross-ranks").textContent, /5/);
+  click(".intersection-all");
+  await waitFor(t, () => assert.equal(checked(), 3));
+  assert.match(find(".intersection-count").textContent, /69\s*部/);
+  assert.match(find(love + " .cross-ranks").textContent, /5.*9.*17/);
+  click(".intersection-trigger");
+  await waitFor(t, () =>
+    assert.ok(find('.intersection-trigger[aria-expanded="false"]')),
+  );
+  click('.layout-switch [aria-label="海报墙"]');
+  await waitFor(t, () =>
+    assert.ok(find(".poster-wall " + love + " .cross-ranks")),
+  );
+  click(love);
+  await waitFor(t, () => assert.ok(find('dialog[aria-label="花样年华"]')));
+  click("dialog .close");
+  await waitFor(t, () => assert.ok(!find("dialog")));
+  click(".intersection-trigger");
+  await waitFor(t, () => assert.equal(checked(), 3));
+  click('.intersection-panel [data-state="未看"]');
+  await waitFor(t, () => assert.ok(!find(love)));
+  assert.match(find(samurai).textContent, /想看/);
+  assert.ok(find(samurai + " .cross-ranks"));
+  click(".intersection-reset");
+  await waitFor(t, () => assert.ok(!find(".cross-ranks")));
+  assert.equal(checked(), 0);
+  assert.equal(
+    find('.filter-scopes [aria-pressed="true"]').textContent,
+    "未看",
+  );
+  assert.equal(values.get(personal), library);
+  assert.deepEqual(navigation, []);
 });
 
 test("late injection blocks only the 404 countdown, not normal navigation", async (t) => {

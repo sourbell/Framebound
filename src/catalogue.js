@@ -16,7 +16,7 @@ import categories from "./film-categories.json" with { type: "json" };
 import pollCategories from "./bfi-categories.json" with { type: "json" };
 import pollRatings from "./bfi-ratings.json" with { type: "json" };
 import tspdtRatings from "./tspdt-ratings.json" with { type: "json" };
-import { filterPoll } from "./polls.js";
+import { filmLocations, filterPoll } from "./polls.js";
 
 export const snapshots = {
   imdb: imdbData.asOf,
@@ -107,6 +107,7 @@ export function makeCatalogue(catalog, index) {
     ? catalog
     : [...catalog.filter((f) => !f.program), ...index.members.values()];
   const info = new Map();
+  const locations = new Map();
   const genres = new Map(),
     countries = new Map(),
     decades = new Map();
@@ -114,8 +115,13 @@ export function makeCatalogue(catalog, index) {
     if (value) map.set(value, (map.get(value) || 0) + 1);
   }
   for (const f of films) {
+    const key = filmKey(f);
     const meta = metadata(f);
-    info.set(filmKey(f), meta);
+    info.set(key, meta);
+    locations.set(
+      key,
+      filmLocations(f).filter(({ target }) => target != null),
+    );
     tally(decades, decadeOf(f.poll?.year ?? f.year));
     for (const name of meta.countries) tally(countries, name);
     for (const name of meta.genres) tally(genres, name);
@@ -129,6 +135,7 @@ export function makeCatalogue(catalog, index) {
     catalog,
     films,
     info,
+    locations,
     options: {
       country: ranked(countries),
       genre: ranked(genres),
@@ -180,16 +187,17 @@ export function browseCatalogue(
     sort = model.poll ? "rank" : "spine",
     top = 0,
     cc = false,
+    intersection = [],
     desc = false,
   } = {},
 ) {
   const { catalog, films, info } = model;
   const { decade, country, genre, month, unfold } = facets;
   const hasFacets = !!(country || genre || decade);
-  // A BFI wish for an unnumbered work must be visible in CC even with
-  // programmes collapsed. Never mark the enclosing set as wished.
+  // A ranking always identifies a film, never its containing box. Likewise
+  // a BFI wish for a single work must remain visible with boxes collapsed.
   const titles =
-    unfold && state !== "套装"
+    intersection.length || (unfold && state !== "套装")
       ? films
       : !model.poll && state === "想看"
         ? [
@@ -213,7 +221,14 @@ export function browseCatalogue(
   const rows = [];
   for (const film of matches) {
     const { spine, program } = film;
-    const wished = wishes.includes(filmKey(film));
+    const key = filmKey(film);
+    const locations = intersection.length ? model.locations.get(key) : null;
+    if (
+      locations &&
+      !intersection.every((id) => locations.some(({ source }) => source === id))
+    )
+      continue;
+    const wished = wishes.includes(key);
     if ((state === "想看" && !wished) || (state === "套装" && !program))
       continue;
     const direct = !!model.poll || findFilm(film, query);
@@ -254,7 +269,7 @@ export function browseCatalogue(
       );
       if (!candidates.length) continue;
     }
-    const score = isRating(sort) ? info.get(filmKey(film))?.[sort] : undefined;
+    const score = isRating(sort) ? info.get(key)?.[sort] : undefined;
     const value =
       sort === "rank"
         ? film.poll.rank
@@ -267,6 +282,7 @@ export function browseCatalogue(
               : score;
     rows.push({
       film,
+      ...(locations && { locations }),
       entry,
       count,
       wished,

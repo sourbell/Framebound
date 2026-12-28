@@ -382,6 +382,83 @@ test("detail links distinguish missing editions, one-poll films, and siblings on
   assert.deepEqual(positions(byTitle("Sans soleil")), [387, "59", "=72", "96"]);
 });
 
+test("intersections are symmetric and count single works, not editions or tied ranks", () => {
+  const indexes = {
+    criterion: cc,
+    "bfi-2022-critics": poll,
+    "bfi-2022-directors": directorsIndex,
+    "tspdt-1000": thousand,
+  };
+  const [c, critics, directors, t] = Object.keys(indexes);
+  const browse = {};
+  for (const [id, index] of Object.entries(indexes)) {
+    const model = makeCatalogue(index.films ?? catalog, index);
+    const collection = library(blank(), index);
+    browse[id] = (intersection) =>
+      browseCatalogue(model, collection, { intersection });
+  }
+  for (const [count, ...sources] of [
+    [157, c, critics],
+    [76, c, directors],
+    [491, c, t],
+    [93, critics, directors],
+    [264, critics, t],
+    [104, directors, t],
+    [69, c, critics, directors, t],
+  ]) {
+    let expected;
+    for (const base of sources) {
+      const rows = browse[base](sources.filter((id) => id !== base));
+      assert.equal(rows.length, count);
+      const keys = new Set(rows.map(({ film }) => filmKey(film)));
+      assert.equal(keys.size, count);
+      expected ??= keys;
+      assert.deepEqual(keys, expected);
+    }
+  }
+  assert.equal(browse[c]([]).length, catalog.length);
+  const pair = browse[c]([critics]);
+  const ranks = pair.find(({ film }) => film.spine === 147).locations;
+  assert.deepEqual(ranks, filmLocations(love));
+  assert.equal(ranks[2].row.tied, true);
+  assert.equal(ranks[2].row.rank, 9);
+});
+
+test("intersections preserve box siblings, personal filters and the base poll's order", () => {
+  const model = makeCatalogue(catalog, cc);
+  const other = byTitle("Sans soleil");
+  const collection = library({ ...db, wishes: [filmKey(other)] }, cc);
+  const find = (options) =>
+    browseCatalogue(model, collection, {
+      intersection: Object.keys(polls),
+      wishes: collection.wishes,
+      ...options,
+    }).map(({ film }) => filmKey(film));
+  const siblings = { query: "#387" };
+  assert.deepEqual(
+    new Set(find(siblings)),
+    new Set([filmKey(jetee), filmKey(other)]),
+  );
+  assert.deepEqual(find({ ...siblings, state: "未看" }), [filmKey(other)]);
+  assert.deepEqual(find({ state: "想看" }), [filmKey(other)]);
+  assert.deepEqual(find({ ...siblings, facets: { month: "2023-01" } }), [
+    filmKey(jetee),
+  ]);
+  assert.deepEqual(find({ ...siblings, facets: { month: "2023-02" } }), []);
+  const seen = browseCatalogue(makeCatalogue(films, poll), library(db, poll), {
+    intersection: ["bfi-2022-directors", "tspdt-1000"],
+    state: "已看",
+    top: 10,
+    desc: true,
+  });
+  assert.deepEqual(
+    seen.map(({ film }) => film),
+    [love, vertigo],
+  );
+  assert.equal(seen[1].locations.length, 3);
+  assert.ok(seen[1].locations.every(({ source }) => source !== "criterion"));
+});
+
 test("one ranked sleeve per film; moving either way crosses shelves without dropping ties", () => {
   for (const index of [poll, directorsIndex]) {
     const { films } = index;

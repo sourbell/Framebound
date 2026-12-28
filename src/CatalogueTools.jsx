@@ -4,11 +4,13 @@ import {
   ArrowUp,
   CaretDown,
   Check,
+  Intersect,
   SlidersHorizontal,
   X,
 } from "@phosphor-icons/react";
 import { initialFacets, isRating, snapshots, sorts } from "./catalogue.js";
 import { stamp } from "./collection.js";
+import { IntersectionPanel, sourceName } from "./Intersection.jsx";
 
 const labels = {
   decade: "上映年代",
@@ -92,28 +94,52 @@ export function CatalogueTools({
   poll,
   top,
   setTop,
-  cc,
-  setCc,
+  intersection,
+  intersect,
+  matches,
+  searching,
   clearFilters,
 }) {
   const [shown, setShown] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const compare = useRef(null);
+  const panelId = useId();
+  const comparing = intersection.length > 0;
+  const cc = intersection.includes("criterion");
+  const toggleList = (id) =>
+    intersect(
+      intersection.includes(id)
+        ? intersection.filter((item) => item !== id)
+        : [...intersection, id],
+    );
+  function collapse() {
+    setExpanded(false);
+    compare.current?.focus({ preventScroll: true });
+  }
   const toggle = useRef(null);
   const scopes = useRef(null);
   const id = useId();
   const primary = poll ? "rank" : "spine";
   const ratingSort = isRating(sort);
   const change = (key, value) => update({ ...facets, [key]: value });
-  const active = [
+  const filters = [
     ...(state !== "全部" ? [[state, () => watchState("全部")]] : []),
     ...(top ? [["Top " + top, () => setTop(0)]] : []),
-    ...(cc ? [["CC 收录", () => setCc(false)]] : []),
     ...Object.entries(facets)
-      .filter(([, value]) => value)
+      .filter(([key, value]) => value && !(key === "unfold" && comparing))
       .map(([key, value]) => [
         display(key, value),
         () => change(key, initialFacets[key]),
       ]),
   ];
+  const active = [...filters];
+  if (!expanded && comparing)
+    active.unshift([
+      intersection.length === 3
+        ? "四榜交集"
+        : intersection.map(sourceName).join(" ∩ "),
+      () => intersect([]),
+    ]);
   const sorted = sort !== primary || desc;
   const result =
     count.toLocaleString("en-US") + (state === "套装" ? " 套" : " 部");
@@ -161,11 +187,43 @@ export function CatalogueTools({
 
         <div className="catalog-actions">
           <button
+            ref={compare}
+            className="intersection-trigger"
+            aria-label="片单交集"
+            aria-controls={panelId}
+            aria-expanded={expanded}
+            data-active={comparing || undefined}
+            title="查看多份片单共同收录的电影"
+            onClick={() => {
+              if (!expanded) {
+                const parent = compare.current.closest(".catalog-anchor");
+                if (
+                  parent.getBoundingClientRect().top >
+                  document.querySelector("header").offsetHeight + 4
+                )
+                  parent.scrollIntoView({
+                    behavior: matchMedia("(prefers-reduced-motion: reduce)")
+                      .matches
+                      ? "instant"
+                      : "smooth",
+                  });
+              }
+              setExpanded(!expanded);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && expanded) collapse();
+            }}
+          >
+            <Intersect size={19} weight="duotone" aria-hidden="true" />
+            <span>片单交集</span>
+            <CaretDown size={14} aria-hidden="true" />
+          </button>
+          <button
             ref={toggle}
             className="filter-trigger"
             aria-label={
-              active.length
-                ? "筛选与排序，已选 " + active.length + " 项"
+              filters.length
+                ? "筛选与排序，已选 " + filters.length + " 项"
                 : "筛选与排序"
             }
             popoverTarget={id}
@@ -176,12 +234,36 @@ export function CatalogueTools({
             <span>
               筛选<span className="sort-label">与排序</span>
             </span>
-            {!!active.length && <b>{active.length}</b>}
+            {!!filters.length && <b>{filters.length}</b>}
             <CaretDown size={14} />
           </button>
           {layout}
         </div>
       </div>
+      {expanded && (
+        <IntersectionPanel
+          id={panelId}
+          poll={poll}
+          selection={intersection}
+          toggle={toggleList}
+          change={intersect}
+          matches={matches}
+          filtered={
+            !!(
+              searching ||
+              top ||
+              facets.decade ||
+              facets.country ||
+              facets.genre ||
+              facets.month
+            )
+          }
+          month={facets.month}
+          state={state}
+          watchState={watchState}
+          collapse={collapse}
+        />
+      )}
       <div
         className="filter-panel"
         id={id}
@@ -221,17 +303,21 @@ export function CatalogueTools({
           role="group"
           aria-label="观看状态"
         >
-          {["全部", "已看", "未看", "想看", ...(!poll ? ["套装"] : [])].map(
-            (name) => (
-              <button
-                key={name}
-                aria-pressed={state === name}
-                onClick={() => watchState(name)}
-              >
-                {name}
-              </button>
-            ),
-          )}
+          {[
+            "全部",
+            "已看",
+            "未看",
+            "想看",
+            ...(!poll && !comparing ? ["套装"] : []),
+          ].map((name) => (
+            <button
+              key={name}
+              aria-pressed={state === name}
+              onClick={() => watchState(name)}
+            >
+              {name}
+            </button>
+          ))}
         </div>
         {poll && (
           <div className="poll-quick">
@@ -245,7 +331,7 @@ export function CatalogueTools({
             <button
               className="poll-toggle"
               aria-pressed={cc}
-              onClick={() => setCc(!cc)}
+              onClick={() => toggleList("criterion")}
             >
               CC 收录
             </button>
@@ -285,7 +371,7 @@ export function CatalogueTools({
           <span>排序</span>
           <SortControl sort={sort} desc={desc} reorder={reorder} poll={poll} />
         </div>
-        {!poll && (
+        {!poll && !comparing && (
           <button
             className="unfold"
             aria-pressed={facets.unfold}
@@ -313,7 +399,7 @@ export function CatalogueTools({
         )}
         <div className="filter-foot">
           <button
-            disabled={!active.length && !sorted}
+            disabled={!active.length && !sorted && !comparing}
             onClick={(e) => {
               scopes.current.firstElementChild.focus({ preventScroll: true });
               clearFilters();
