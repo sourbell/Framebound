@@ -16,6 +16,7 @@ import "./catalogue.css";
 import "./poll.css";
 import "./atlas-layout.css";
 import "./catalog-controls.css";
+import "./last-film.css";
 
 const root = document.getElementById("root");
 // An already-installed host script can outlive an update to the iframe.

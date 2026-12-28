@@ -20,6 +20,7 @@ import {
   rangeSelection,
 } from "../src/collection.js";
 import { buildJourney } from "../src/journey.js";
+import { lastFilms } from "../src/lastFilm.js";
 import {
   firstWatch,
   markSucceeded,
@@ -241,6 +242,222 @@ test("demo is separate, dates are ordered, rewatch count is not coverage", () =>
   assert.ok(
     result.records.every((r, i) => !i || r.date <= result.records[i - 1].date),
   );
+});
+
+test("past halfway: 2/3 of a director qualifies, 1/2 of the box does not", () => {
+  const data = sample(films);
+  const groups = () =>
+    lastFilms(films, index, library(data, index)).filter((group) =>
+      group.remaining.some((item) => item.spine === 181),
+    );
+  assert.deepEqual(groups(), [
+    {
+      kind: "director",
+      label: "维尔戈特·斯耶曼",
+      total: 3,
+      watched: 2,
+      remaining: [
+        { film: index.byNumber.get(181), spine: 181, upcoming: false },
+      ],
+    },
+  ]);
+  data.local.push({ spine: 181, date: "2026-07-01", key: "last" });
+  assert.deepEqual(groups(), []);
+});
+
+test("past halfway: wishes and rewatches never fill an unnumbered slot, and the third diary removes it", () => {
+  const box = index.byNumber.get(1159);
+  const [first, second, third] = box.program.map((part) => ({
+    id: part.douban,
+    title: part.title,
+    date: "",
+  }));
+  const data = {
+    ...blank(),
+    synced: [first],
+    syncedWishes: [third],
+    local: [
+      { memberKey: filmKey(box.program[0]), date: "2025-06-07", key: "again" },
+    ],
+  };
+  const remaining = () => lastFilms(films, index, library(data, index));
+  assert.deepEqual(remaining(), []);
+  data.synced.push(second);
+  assert.deepEqual(remaining(), [
+    {
+      kind: "set",
+      label: "无间道三部曲",
+      spine: 1159,
+      total: 3,
+      watched: 2,
+      remaining: [
+        {
+          film: index.members.get(filmKey(box.program[2])),
+          spine: 1159,
+          upcoming: false,
+        },
+      ],
+    },
+  ]);
+  data.synced.push(third);
+  assert.deepEqual(remaining(), []);
+  data.synced.pop();
+  data.local.push({ spine: 1159, date: "2025-10-01", key: "whole" });
+  const collection = library(data, index);
+  assert.deepEqual(lastFilms(films, index, collection), []);
+  assert.equal(memberViewing(box.program[2], collection), undefined);
+});
+
+test("past halfway: a box, director and partial shelf each include the same work once, even if not yet released", () => {
+  const short = { title: "One", year: 1991 };
+  const second = { title: "Two", year: 1992 };
+  const last = {
+    spine: 103,
+    title: "Three",
+    year: 1993,
+    releaseDate: "2027-01-01",
+  };
+  const rows = [
+    {
+      spine: 101,
+      title: "Short films",
+      director: "A",
+      program: [short, second],
+    },
+    {
+      spine: 102,
+      title: "All films",
+      director: "A",
+      program: [short, second, last],
+    },
+    { ...last, director: "A" },
+  ];
+  const idx = indexCatalog(rows);
+  const data = blank();
+  const groups = (today = "2027-01-01") =>
+    lastFilms(rows, idx, library(data, idx), today);
+  assert.deepEqual(groups(), []);
+  data.local.push({ spine: 101, key: "shorts", date: "2026-10-01" });
+  const expected = (upcoming) =>
+    [
+      { kind: "set", label: "All films", spine: 102 },
+      { kind: "director", label: "A" },
+      { kind: "range", label: "0101 — 0103" },
+    ].map((group) => ({
+      ...group,
+      total: 3,
+      watched: 2,
+      remaining: [{ film: rows[2], spine: 103, upcoming }],
+    }));
+  assert.deepEqual(groups("2026-12-31"), expected(true));
+  assert.deepEqual(groups(), expected(false));
+  data.local.push({ spine: 103, key: "last", date: "2027-01-01" });
+  assert.deepEqual(groups(), []);
+});
+
+test("past halfway: 3/5 lists both remaining titles; 2/4 and finished groups are excluded", () => {
+  const rows = [
+    "Five",
+    "Five",
+    "Five",
+    "Five",
+    "Five",
+    "Four",
+    "Four",
+    "Four",
+    "Four",
+  ].map((director, i) => ({ spine: i + 1, title: "Film " + i, director }));
+  rows[4].releaseDate = "2027-01-01";
+  const idx = indexCatalog(rows);
+  const data = {
+    ...blank(),
+    local: [1, 2, 3, 6, 7].map((spine) => ({ spine, date: "" })),
+  };
+  const directors = () =>
+    lastFilms(rows, idx, library(data, idx), "2026-12-01").filter(
+      (g) => g.kind === "director",
+    );
+  assert.deepEqual(directors(), [
+    {
+      kind: "director",
+      label: "Five",
+      total: 5,
+      watched: 3,
+      remaining: [
+        { film: rows[3], spine: 4, upcoming: false },
+        { film: rows[4], spine: 5, upcoming: true },
+      ],
+    },
+  ]);
+  data.local.push({ spine: 4, date: "" }, { spine: 5, date: "" });
+  assert.deepEqual(directors(), []);
+});
+
+test("past halfway: sort by completion, breaking ties by fewer remaining works", () => {
+  const rows = [];
+  const data = blank();
+  for (const [director, count, seen] of [
+    ["A", 6, 4],
+    ["B", 5, 3],
+    ["C", 3, 2],
+    ["D", 4, 3],
+  ]) {
+    for (let i = 0; i < count; i++) {
+      const spine = rows.length + 1;
+      rows.push({ spine, title: "Film " + spine, director });
+      if (i < seen) data.local.push({ spine, date: "" });
+    }
+  }
+  const idx = indexCatalog(rows);
+  const groups = lastFilms(rows, idx, library(data, idx));
+  assert.deepEqual(
+    groups.filter((g) => g.kind === "director").map((g) => g.label),
+    ["D", "C", "A", "B"],
+  );
+});
+
+test("past halfway: an untouched box counts as distinct works, not one, and ambiguous credits do not count as directors", () => {
+  const rows = [
+    { spine: 1, title: "A", director: "Multiple / Directors" },
+    { spine: 2, title: "B", director: "Multiple / Directors" },
+    { spine: 3, title: "C", director: "Multiple / Directors" },
+    { spine: 4, title: "D", director: "Solo" },
+    { spine: 5, title: "E", director: "Solo" },
+    {
+      spine: 6,
+      title: "Pair",
+      director: "多位导演",
+      program: [
+        { title: "G", year: 1990 },
+        { title: "H", year: 2000 },
+      ],
+    },
+  ];
+  const idx = indexCatalog(rows);
+  for (const seen of [
+    [1, 2, 4],
+    [1, 2, 3, 4, 5],
+  ]) {
+    const local = seen.map((spine) => ({
+      spine,
+      key: String(spine),
+      date: "",
+    }));
+    const collection = library({ ...blank(), local }, idx);
+    const groups = lastFilms(rows, idx, collection);
+    if (seen.length === 3) assert.deepEqual(groups, []);
+    else {
+      assert.deepEqual(
+        groups.map((g) => g.kind),
+        ["range"],
+      );
+      assert.equal(groups[0].total, 7);
+      assert.deepEqual(
+        groups[0].remaining.map((r) => r.film.title),
+        ["G", "H"],
+      );
+    }
+  }
 });
 
 test("ID, title/year, search by translated title or zero-padded number, and ambiguous matches", () => {

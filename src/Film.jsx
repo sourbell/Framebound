@@ -3,6 +3,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
 } from "react";
 import {
@@ -33,6 +34,7 @@ import {
   stamp,
 } from "./collection.js";
 import { Sleeve } from "./Sleeve.jsx";
+import { LastFilmMenu, slipText } from "./LastFilmMenu.jsx";
 import { useShelfTurn } from "./useShelfTurn.js";
 import { edition } from "./editions.js";
 import { backdrop, titleLogo } from "./artwork.js";
@@ -351,6 +353,8 @@ export function Hero({
 
 export function Atlas({
   catalog,
+  slips,
+  openMember,
   history,
   selected,
   onStep,
@@ -367,6 +371,8 @@ export function Atlas({
   const rangeMenu = useRef(null);
   const rangeTrigger = useRef(null);
   const rail = useRef(null);
+  const pendingPull = useRef(null);
+  const progressMenu = useRef(null);
   const remembered = useRef(new Map());
   const keyTarget = useRef(null);
   const lastStep = useRef(0);
@@ -417,6 +423,44 @@ export function Atlas({
     films.find((f) => filmKey(f) === (flash ?? hover)) ??
     films.find((f) => filmKey(f) === focus);
   const latest = history.get(filmKey(preview))?.[0];
+  const bySlot = useMemo(() => {
+    const slots = new Map();
+    for (const group of slips) {
+      for (const item of group.remaining) {
+        if (item.upcoming) continue;
+        const { spine } = item;
+        if (!slots.has(spine)) slots.set(spine, { items: [], groups: [] });
+        const slot = slots.get(spine);
+        if (!slot.items.some((s) => filmKey(s.film) === filmKey(item.film)))
+          slot.items.push(item);
+        if (!slot.groups.includes(group)) {
+          // A box may also be part of a director's run. Show the box's
+          // fraction on its own spine, without reordering the plan menu.
+          if (group.kind === "set" && group.spine === spine)
+            slot.groups.unshift(group);
+          else slot.groups.push(group);
+        }
+      }
+    }
+    return slots;
+  }, [slips]);
+  const hints = bySlot.get(preview.spine);
+  const previewTitle = label(
+    hints?.items.length === 1 ? hints.items[0].film : preview,
+  );
+  function pickSlip({ film, spine }) {
+    settle();
+    setHover(null);
+    if (film.memberKey) return openMember(film);
+    if (selected === spine && flash == null) {
+      const slot = rail.current.querySelector(".current");
+      slot.focus({ preventScroll: true });
+      if (!pulled) pull(spine, slot);
+      return;
+    }
+    pendingPull.current = spine;
+    select(spine);
+  }
   const step = useEffectEvent((e) => {
     const direction =
       e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
@@ -478,7 +522,15 @@ export function Atlas({
     if (keyTarget.current === selected)
       rail.current.querySelector(".current")?.focus({ preventScroll: true });
     keyTarget.current = null;
-  }, [selected, range]);
+    // A slip can point to another hundred. Pull from the new physical slot
+    // only after it is mounted and the scrolling rail has revealed it.
+    if (pendingPull.current === selected && flash == null) {
+      pendingPull.current = null;
+      const slot = rail.current.querySelector(".current");
+      slot.focus({ preventScroll: true });
+      pull(selected, slot);
+    }
+  }, [selected, range, flash == null]);
   const change = (n) => {
     const target = rangeSelection(
       catalog,
@@ -515,7 +567,11 @@ export function Atlas({
           })}
         </div>
       )}
-      <section className="atlas" aria-label="我的覆盖">
+      <section
+        className="atlas"
+        aria-label="我的覆盖"
+        data-slips={slips.length || undefined}
+      >
         <div className="coverage-bar">
           <div className="coverage">
             <span>我的覆盖</span>
@@ -548,6 +604,14 @@ export function Atlas({
           <div className="legend">
             <span>已看</span>
             <span>未看</span>
+            {slips.length > 0 && (
+              <LastFilmMenu
+                ref={progressMenu}
+                catalog={catalog}
+                groups={slips}
+                pick={pickSlip}
+              />
+            )}
           </div>
           <div
             className="ranges"
@@ -630,7 +694,18 @@ export function Atlas({
                 const tab =
                   selected === n ||
                   (flash != null && rangeFor(selected) !== range && !i);
-                return (
+                const markers = bySlot.get(n);
+                const progress = markers?.groups.find(
+                  (r) => r.kind === "set" && r.spine === n,
+                );
+                const status = progress
+                  ? " 套内已看 " + progress.watched + "/" + progress.total
+                  : seen
+                    ? " 已看"
+                    : markers && f.program
+                      ? " 套内有未看影片"
+                      : " 未看";
+                const slot = (
                   <button
                     key={n}
                     className={[
@@ -661,7 +736,8 @@ export function Atlas({
                       (ranked ? rankLabel(f.poll) : "#" + pad(n)) +
                       " " +
                       label(f) +
-                      (seen ? " 已看" : " 未看")
+                      status +
+                      (markers ? "，" + slipText(markers) : "")
                     }
                     aria-pressed={selected === n}
                     aria-expanded={active && pulled}
@@ -688,6 +764,34 @@ export function Atlas({
                     ) : null}
                   </button>
                 );
+                if (ranked) return slot;
+                return (
+                  <div className="slip-slot" key={n}>
+                    {slot}
+                    {markers && (
+                      <button
+                        className="slip-tab"
+                        aria-label={slipText(markers)}
+                        onFocus={() => setHover(n)}
+                        onBlur={() => setHover(null)}
+                        onPointerEnter={(e) => {
+                          if (e.pointerType !== "touch") setHover(n);
+                        }}
+                        onClick={(e) =>
+                          markers.items.length === 1
+                            ? pickSlip(markers.items[0])
+                            : progressMenu.current.showBox(
+                                f,
+                                markers.items,
+                                e.currentTarget,
+                              )
+                        }
+                      >
+                        <i className="slip-paper" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                );
               })}
             </div>
           </div>
@@ -698,12 +802,25 @@ export function Atlas({
           </span>
           <div className="rail-preview">
             <b>{ranked ? rankLabel(preview.poll) : "#" + pad(preview.spine)}</b>
-            <span className="rail-title" title={label(preview)}>
-              {label(preview)}
+            <span className="rail-title" title={previewTitle}>
+              {previewTitle}
             </span>
-            <span className="rail-date">
-              {latest ? "上次观看 " + stamp(latest.date) : "未看"}
-            </span>
+            {hints ? (
+              <span className="rail-date last-hint" title={slipText(hints)}>
+                {hints.items.length > 1 &&
+                hints.groups[0].spine === preview.spine
+                  ? "套内可选 " + hints.items.length + " 部"
+                  : hints.groups[0].label}
+                {" · 已看 " +
+                  hints.groups[0].watched +
+                  "/" +
+                  hints.groups[0].total}
+              </span>
+            ) : (
+              <span className="rail-date">
+                {latest ? "上次观看 " + stamp(latest.date) : "未看"}
+              </span>
+            )}
           </div>
           <span aria-hidden="true">
             {ranked ? rankNumber(films.at(-1).poll) : pad(end)}

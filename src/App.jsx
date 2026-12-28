@@ -18,6 +18,7 @@ import {
   memberViewing,
 } from "./collection.js";
 import { pollIndex, polls } from "./polls.js";
+import { lastFilms } from "./lastFilm.js";
 import { CollectionPicker } from "./CollectionPicker.jsx";
 import { Hero, Atlas, external } from "./Film.jsx";
 import { PulledCase } from "./Sleeve.jsx";
@@ -138,6 +139,10 @@ function Collection({ catalog }) {
   );
   const firstSync = useFirstSync(data);
   const collection = useMemo(() => library(data, index), [data, index]);
+  const slips = useMemo(
+    () => lastFilms(catalog, index, collection),
+    [catalog, index, collection],
+  );
   const works = index.films ?? catalog;
   const history = useMemo(
     () =>
@@ -785,6 +790,11 @@ function Collection({ catalog }) {
             <Atlas
               key={source + profile}
               catalog={works}
+              slips={slips}
+              openMember={(member) => {
+                setShelfStep({ key: filmKey(member), range: true });
+                choose(member);
+              }}
               history={history}
               selected={selected}
               onStep={setShelfStep}

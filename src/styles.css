@@ -620,19 +620,19 @@ header nav .tab {
   gap: 2.3vw;
   font-size: 0.91em;
 }
-.legend span {
+.legend > span {
   display: flex;
   align-items: center;
   white-space: nowrap;
   gap: 0.75em;
 }
-.legend span:before {
+.legend > span:before {
   content: "";
   width: 0.65em;
   height: 1.4em;
   background-color: #353231;
 }
-.legend span:first-child:before {
+.legend > span:first-child:before {
   background-color: var(--red);
 }
 .ranges {
