@@ -230,14 +230,6 @@ header nav .tab {
   line-height: 1.25;
   gap: 0.34em;
 }
-.draw:disabled svg {
-  animation: rotate 0.8s ease-out infinite;
-}
-@keyframes rotate {
-  to {
-    transform: rotate(360deg);
-  }
-}
 @keyframes arrive {
   from {
     opacity: 0.35;

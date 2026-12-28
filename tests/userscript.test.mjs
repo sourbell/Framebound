@@ -556,6 +556,132 @@ test("BFI plans show ties and open a non-CC title from its own ranked slot", asy
   assert.equal(values.get(personal), library);
 });
 
+async function openTonight(t, data, source = "criterion") {
+  const library = JSON.stringify({
+    local: [],
+    synced: [],
+    wishes: [],
+    bindings: {},
+    ...data,
+  });
+  const values = new Map([
+    [personal, library],
+    ["afterimage.v1.catalogueSource", JSON.stringify(source)],
+  ]);
+  const page = await readyTab(t, values);
+  const { document } = page;
+  t.after(() => {
+    assert.equal(values.get(personal), library);
+    assert.deepEqual(page.navigation, []);
+  });
+  const dialog = () =>
+    document.querySelector('dialog[aria-label="今晚看什么"]');
+  const button = (text) =>
+    Array.from(dialog().querySelectorAll("button")).find(
+      (b) => b.textContent.trim() === text,
+    );
+  const title = () => dialog()?.querySelector("h2")?.textContent;
+  const cover = () =>
+    dialog()
+      .querySelector(".screening-frame .tonight-cover .row-cover")
+      ?.getAttribute("data-spine");
+  const current = () =>
+    document.querySelector(".rail .current").getAttribute("aria-label");
+  const triggers = document.querySelectorAll(
+    'header button[aria-label="今晚看什么"]',
+  );
+  assert.equal(triggers.length, 1);
+  assert.equal(document.querySelector('header [aria-label="给我惊喜"]'), null);
+  triggers[0].click();
+  await waitFor(t, () => assert.ok(title()));
+  assert.equal(button("全部未看").getAttribute("aria-pressed"), "true");
+  assert.equal(button("不限").getAttribute("aria-pressed"), "true");
+  const chooseWishes = async () => {
+    button("我的想看").click();
+    await waitFor(t, () =>
+      assert.equal(button("我的想看").getAttribute("aria-pressed"), "true"),
+    );
+  };
+  return { button, title, cover, current, dialog, document, chooseWishes };
+}
+
+test("今晚看什么 can reroll with just one wish, then filter to that wish and its runtime", async (t) => {
+  const { button, title, cover, current, dialog, chooseWishes } =
+    await openTonight(t, {
+      local: [{ spine: 2, key: "seen", date: "2024-03-15" }],
+      syncedWishes: [{ id: "1291557", title: "花样年华" }],
+    });
+  assert.match(current(), /七武士/);
+  const film = () => dialog().querySelector(".screening-copy").textContent;
+  const first = film();
+  button("换一部").click();
+  await waitFor(t, () => assert.notEqual(film(), first));
+  await chooseWishes();
+  assert.equal(title(), "花样年华");
+  assert.equal(cover(), "0147");
+  assert.ok(button("换一部").disabled);
+  button("90 分钟").click();
+  await waitFor(t, () => assert.equal(title(), undefined));
+  assert.equal(dialog().querySelector(".row-cover"), null);
+  assert.ok(!button("就看这部"));
+  button("120 分钟").click();
+  await waitFor(t, () => assert.equal(title(), "花样年华"));
+  assert.equal(cover(), "0147");
+  button("就看这部").click();
+  await waitFor(t, () => assert.ok(!dialog()));
+  assert.match(current(), /#0147 花样年华/);
+});
+
+test("今晚看什么 rerolls within BFI wishes and selects the displayed rank", async (t) => {
+  const { button, title, cover, current, chooseWishes } = await openTonight(
+    t,
+    { wishes: [2, 147] },
+    "bfi-2022-directors",
+  );
+  await chooseWishes();
+  const first = title();
+  const spines = { 七武士: "0002", 花样年华: "0147" };
+  assert.equal(cover(), spines[first]);
+  button("换一部").click();
+  await waitFor(t, () => assert.ok(title() && title() !== first));
+  assert.deepEqual([first, title()].sort(), ["七武士", "花样年华"]);
+  assert.equal(cover(), spines[title()]);
+  const expected =
+    title() === "七武士" ? /并列第 14 名 七武士/ : /并列第 9 名 花样年华/;
+  button("就看这部").click();
+  await waitFor(t, () => assert.match(current(), expected));
+});
+
+test("今晚看什么 switches from all unseen films to the last film in a trilogy", async (t) => {
+  const { button, title } = await openTonight(t, {
+    local: [857, 858].map((spine) => ({
+      spine,
+      key: "seen" + spine,
+      date: "2024-03-15",
+    })),
+  });
+  button("补完计划").click();
+  await waitFor(t, () => {
+    assert.equal(button("补完计划").getAttribute("aria-pressed"), "true");
+    assert.equal(title(), "爱在午夜希腊时");
+  });
+});
+
+test("今晚看什么 opens the chosen unnumbered film, never the entire box", async (t) => {
+  const { button, title, cover, dialog, current, document, chooseWishes } =
+    await openTonight(t, {
+      syncedWishes: [{ id: "1307914", title: "无间道" }],
+    });
+  await chooseWishes();
+  assert.equal(title(), "无间道");
+  assert.equal(cover(), "2002");
+  button("就看这部").click();
+  await waitFor(t, () => assert.ok(!dialog()));
+  assert.match(current(), /无间道三部曲/);
+  assert.equal(document.querySelector("dialog h2")?.textContent, "无间道");
+  assert.ok(document.querySelector("dialog .program-back"));
+});
+
 test("an existing personal library only reads lists on manual sync", async (t) => {
   const library = JSON.stringify({
     local: [],

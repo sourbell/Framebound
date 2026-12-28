@@ -1,21 +1,18 @@
 import { useCallback, useEffect, useState, useRef, useMemo } from "react";
 import {
   ArrowUpRight,
-  DiceFive,
   MagnifyingGlass,
+  MoonStars,
   IconContext,
 } from "@phosphor-icons/react";
 import {
   filmKey,
-  shelfGroup,
   indexCatalog,
   library,
   blank,
   sample,
   label,
-  day,
   filmFor,
-  memberViewing,
 } from "./collection.js";
 import { pollIndex, polls } from "./polls.js";
 import { lastFilms } from "./lastFilm.js";
@@ -24,6 +21,7 @@ import { Hero, Atlas, external } from "./Film.jsx";
 import { PulledCase } from "./Sleeve.jsx";
 import { FilmIndex } from "./Index.jsx";
 import { Timeline, Record, Panel } from "./Diary.jsx";
+import { Tonight } from "./Tonight.jsx";
 import { Journey } from "./Journey.jsx";
 import { PlayerPreference } from "./Player.jsx";
 import { FullSynopsis } from "./Synopsis.jsx";
@@ -200,13 +198,10 @@ function Collection({ catalog }) {
   const [search, setSearch] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const [raised, setRaised] = useState(false);
-  const [flash, setFlash] = useState(null);
-  const [surprise, setSurprise] = useState(false);
   const [pulled, setPulled] = useState(null);
   const caseMotion = useRef(null);
   const [message, setMessage] = useState("");
-  const spin = useRef(),
-    alertTimer = useRef(),
+  const alertTimer = useRef(),
     catalogRef = useRef();
   const film = index.byNumber.get(selected) ?? index.members.get(selected);
   const entries = history.get(selected) || [];
@@ -238,7 +233,6 @@ function Collection({ catalog }) {
     : "请先在「我的数据」确认导入，绑定豆瓣账号。";
   useEffect(
     () => () => {
-      clearTimeout(spin.current);
       clearTimeout(alertTimer.current);
     },
     [],
@@ -317,13 +311,9 @@ function Collection({ catalog }) {
   }, [canMark]);
   const dismissSearch = useCallback(() => setSearch(false), []);
   const select = useCallback(
-    (n, random = false) => {
-      clearTimeout(spin.current);
-      setFlash(null);
+    (n) => {
       setSelection((previous) => ({ ...previous, [source]: n }));
-      if (random) setShelfStep({ key: n, range: true });
       setPulled(null);
-      setSurprise(random);
     },
     [source],
   );
@@ -340,10 +330,7 @@ function Collection({ catalog }) {
     );
   }
   function switchSource(next, target) {
-    clearTimeout(spin.current);
-    setFlash(null);
     setPulled(null);
-    setSurprise(false);
     if (target != null) {
       setSelection((previous) => ({ ...previous, [next]: target }));
       setShelfStep({ key: target, range: true });
@@ -371,8 +358,6 @@ function Collection({ catalog }) {
     }
   }
   function showJourney() {
-    clearTimeout(spin.current);
-    setFlash(null);
     setPulled(null);
     setSearch(false);
     setJourney(true);
@@ -394,10 +379,6 @@ function Collection({ catalog }) {
   function open(view, entry) {
     if (view === "data" && ["guest", "error"].includes(firstSync?.phase))
       firstSync.dismiss();
-    if (flash !== null) {
-      clearTimeout(spin.current);
-      setFlash(null);
-    }
     setPanel({
       view,
       entry,
@@ -616,41 +597,17 @@ function Collection({ catalog }) {
     );
     return true;
   }
-  function draw() {
-    const today = day();
-    const pool = works.filter(
-      (f) =>
-        f.kind !== "set" &&
-        (poll || !f.releaseDate || f.releaseDate <= today) &&
-        !memberViewing(f, collection),
-    );
-    const choices =
-      poll && pool.length === 1
-        ? pool
-        : pool.filter((f) => filmKey(f) !== selected);
-    if (!choices.length) return notice("目前没有其他未看影片了。");
-    const pick = choices[Math.floor(Math.random() * choices.length)];
-    const target = filmKey(pick);
+  function showTonight(film) {
+    const key = filmKey(film);
     home();
-    if (reduce()) {
-      select(target, true);
-      return;
-    }
-    const shelf = works.filter((f) => shelfGroup(f) === shelfGroup(pick));
-    const stop = shelf.length;
-    const position = shelf.indexOf(pick);
-    const roll = (i) => {
-      if (i === 0) {
-        select(target, true);
-        return;
-      }
-      setFlash(filmKey(shelf[(position - (i % stop) + stop) % stop]));
-      spin.current = setTimeout(
-        () => roll(i - 1),
-        26 + Math.round(98 / (i * 0.5)),
-      );
-    };
-    roll(15);
+    setShelfStep({ key, range: true });
+    // An unnumbered CC film has no direct slot. Open the actual film,
+    // not the box, so its own player and viewing actions are available.
+    if (film.memberKey && !film.poll) return choose(film);
+    select(key);
+    requestAnimationFrame(() =>
+      document.querySelector(".rail .current")?.focus({ preventScroll: true }),
+    );
   }
   const personal = profile === "personal";
   const feedback = message ? (
@@ -731,13 +688,14 @@ function Collection({ catalog }) {
               <MagnifyingGlass size={25} />
             </button>
             <button
-              onClick={draw}
-              className="draw"
-              aria-label="给我惊喜"
-              disabled={flash !== null}
+              onClick={() => open("tonight")}
+              className="tonight-trigger"
+              aria-label="今晚看什么"
+              aria-haspopup="dialog"
+              title="随机推荐一部未看电影，也可按范围和片长筛选"
             >
-              <DiceFive size={24} />
-              <span>给我惊喜</span>
+              <MoonStars size={23} />
+              <span>今晚看什么</span>
             </button>
             <a
               href="https://movie.douban.com/"
@@ -769,13 +727,12 @@ function Collection({ catalog }) {
               poll={poll}
               collection={collection}
               subject={subjectFor(film, collection.matched, data.bindings)}
-              readSynopsis={!panel && !browsing && !search && flash === null}
+              readSynopsis={!panel && !browsing && !search}
               entries={entries}
               wished={pendingWishes.includes(selected)}
               marking={markStatus?.busy}
               onWish={wish}
               open={open}
-              surprise={surprise}
             />
             {pulled && (
               <PulledCase
@@ -803,7 +760,7 @@ function Collection({ catalog }) {
               selected={selected}
               onStep={setShelfStep}
               select={select}
-              keyboardEnabled={!panel && !browsing && !search && flash === null}
+              keyboardEnabled={!panel && !browsing && !search}
               pulled={!!pulled}
               pull={(n, slot) => {
                 if (slot === pulled) {
@@ -814,7 +771,6 @@ function Collection({ catalog }) {
                 setShelfStep({ key: n, range: true });
                 setPulled(slot);
               }}
-              flash={flash}
               profile={installed && !data.syncedAt ? "extension" : profile}
               openData={() => open("data")}
             />
@@ -840,7 +796,13 @@ function Collection({ catalog }) {
               panel.view +
               (panel.pollFilm?.poll.id ?? panel.memberKey ?? selected)
             }
-            title={panel.view === "data" ? "我的数据" : label(panelFilm)}
+            title={
+              panel.view === "tonight"
+                ? "今晚看什么"
+                : panel.view === "data"
+                  ? "我的数据"
+                  : label(panelFilm)
+            }
             source={source}
             locate={panel.view === "film" ? switchSource : undefined}
             close={cancel}
@@ -852,7 +814,15 @@ function Collection({ catalog }) {
                 : null
             }
           >
-            {panel.view === "synopsis" ? (
+            {panel.view === "tonight" ? (
+              <Tonight
+                index={index}
+                currentKey={selectedWork}
+                collection={collection}
+                plans={slips}
+                pick={showTonight}
+              />
+            ) : panel.view === "synopsis" ? (
               <FullSynopsis entry={panel.entry} />
             ) : panel.view === "data" ? (
               <DataPanel

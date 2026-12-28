@@ -137,9 +137,6 @@
   .tools button {
     min-width: 32px;
   }
-  .tools .draw span {
-    display: none;
-  }
   header nav {
     grid-column: 1/-1;
     margin: 0;

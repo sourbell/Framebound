@@ -308,11 +308,6 @@
     gap: 0.35em;
   }
 }
-@media (min-width: 681px) and (max-width: 790px) {
-  .tools .draw span {
-    display: none;
-  }
-}
 @media (max-width: 680px) {
   .collection-menu {
     left: var(--margin);

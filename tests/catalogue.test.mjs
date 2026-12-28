@@ -4,6 +4,7 @@ import catalog from "../public/catalog.json" with { type: "json" };
 import { blank, filmKey, indexCatalog, library } from "../src/collection.js";
 import { alternate, thumbnail } from "../src/artwork.js";
 import { edition } from "../src/editions.js";
+import { candidates, shuffle, showtime, tonightPool } from "../src/tonight.js";
 import {
   browseCatalogue,
   coverArt,
@@ -23,6 +24,50 @@ const empty = library(blank(), index);
 const selected = (opts = {}, collection = empty) =>
   browseCatalogue(model, collection, opts);
 const single = { ...initialFacets, unfold: true };
+
+test("tonight only offers unique unseen works, respecting complete boxes and forthcoming editions", () => {
+  const data = library(
+    {
+      ...blank(),
+      local: [{ spine: 856, key: "trilogy", date: "2026-11-30" }],
+      wishes: [857, 147],
+    },
+    index,
+  );
+  const pool = tonightPool(index, data, [], "2026-12-28");
+  const keys = pool.map(({ film }) => filmKey(film));
+  assert.equal(keys.length, new Set(keys).size);
+  assert.ok(pool.every(({ film }) => !film.program && film.kind !== "set"));
+  assert.ok(pool.every(({ film }) => film.parentSpine !== 1341));
+  for (const spine of [856, 857, 858, 859]) assert.ok(!keys.includes(spine));
+  assert.deepEqual(
+    candidates(pool, "wishes", 97).map(({ film }) => film.spine),
+    [147],
+  );
+  assert.equal(candidates(pool, "wishes", 96).length, 0);
+  assert.equal(data.history.size, 1);
+});
+
+test("tonight opens on a new film without dropping the current one from wishes", () => {
+  const current = { film: film(147), wished: true };
+  const other = { film: film(2), wished: false };
+  const deck = shuffle([current, other], 147);
+  assert.deepEqual(deck, [other, current]);
+  assert.deepEqual(candidates(deck, "wishes", 0), [current]);
+  assert.deepEqual(shuffle([current], 147), [current]);
+  assert.deepEqual(shuffle([], 147), []);
+});
+
+test("tonight keeps unknown lengths out of timed draws, and reports next-day screenings", () => {
+  const pool = [{ minutes: 90 }, { minutes: 91 }, { minutes: undefined }];
+  assert.deepEqual(candidates(pool, "all", 90), [pool[0]]);
+  assert.deepEqual(candidates(pool, "all", 0), pool);
+  assert.deepEqual(new Set(shuffle(pool)), new Set(pool));
+  assert.deepEqual(showtime(new Date(2026, 11, 31, 23, 30), 97), {
+    start: "23:30",
+    finish: "次日 01:07",
+  });
+});
 
 test("poster wall steps follow the visible order across rows and page boundaries", () => {
   const rows = selected();

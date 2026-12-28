@@ -2,6 +2,12 @@
 
 公开仓库仅包含目录及图片引用。下文评分覆盖和离线缩略图数量为个人版维护记录，所有评分快照和缩略图缓存均未提交。直接运行维护脚本之前，请先运行 `node tools/prepare-local.mjs` 补齐空索引；日常构建和测试已自动执行，不需要下载评分或图片。
 
+## 今晚看什么 · 参考片长
+
+`src/film-minutes.json` 按单片的 `filmKey` 保存正整数分钟数。先按名次和 IMDb 编号核对本目录的 TSPDT 2026 原表和应用片单，再沿用已审核的作品键与原表片长（《秘境里斯本》电影版 272 分钟，《奥林匹亚》两部合计 231 分钟）。其余 CC 单片按 IMDb 与 TMDB 电影双编号匹配[分类索引使用的 TMDB v11 快照](category-projection.mjs)。不按片名猜测、不使用整套片长，不收录未知值或 0。版本不同，实际播放时间可能有差异。
+
+现有 2,131 部单片的参考片长，含 CC 1,622 / 1,662 部（独立编号 1,240 部，套内无编号 382 部）和 BFI 双榜、TSPDT 全部作品。更新榜单与 CC 目录后运行 `node tools/build-minutes.mjs TMDB_movie_dataset_v11.csv` 重新生成，`node tools/build-minutes.mjs --check` 可离线校验索引。
+
 ## 0.1.41 BFI 与 TSPDT 豆瓣条目核对
 
 三榜按作品键去重后的 1,000 部里，997 部有唯一豆瓣条目。TSPDT 新增 [#771](https://movie.douban.com/subject/1304582/)、[#804](https://movie.douban.com/subject/1303378/)、[#840](https://movie.douban.com/subject/2266216/)、[#937](https://movie.douban.com/subject/30276449/) 的链接。《花》旧号 30419770 已重定向到 808 分钟合版 30276449。按 IMDb、片名、导演和版本核对，旧榜单键与评分快照不变。

@@ -219,7 +219,6 @@ export function Hero({
   marking,
   onWish,
   open,
-  surprise,
 }) {
   const n = filmKey(film),
     last = entries[0];
@@ -274,7 +273,6 @@ export function Hero({
           ) : (
             "SPINE #" + pad(n)
           )}
-          {surprise && <span>今日惊喜</span>}
         </div>
         <Heading film={film} />
         {subject && (
@@ -362,7 +360,6 @@ export function Atlas({
   keyboardEnabled,
   pulled,
   pull,
-  flash,
   profile,
   openData,
 }) {
@@ -376,10 +373,9 @@ export function Atlas({
   const remembered = useRef(new Map());
   const keyTarget = useRef(null);
   const lastStep = useRef(0);
-  const focus = flash ?? selected;
   const ranked = !!catalog[0].poll;
   const rangeFor = (key) => shelfGroup(catalog.find((f) => filmKey(f) === key));
-  const range = rangeFor(focus);
+  const range = rangeFor(selected);
   const { frame, number, turn, settle } = useShelfTurn(range, select, rangeFor);
   const count = history.size,
     total = catalog.length;
@@ -420,8 +416,8 @@ export function Atlas({
     end = Math.min(start + 99, last);
   const films = catalog.filter((f) => shelfGroup(f) === range);
   const preview =
-    films.find((f) => filmKey(f) === (flash ?? hover)) ??
-    films.find((f) => filmKey(f) === focus);
+    films.find((f) => filmKey(f) === hover) ??
+    films.find((f) => filmKey(f) === selected);
   const latest = history.get(filmKey(preview))?.[0];
   const bySlot = useMemo(() => {
     const slots = new Map();
@@ -458,7 +454,7 @@ export function Atlas({
     if (film.poll || film.memberKey) return openPlanItem(item);
     settle();
     setHover(null);
-    if (selected === spine && flash == null) {
+    if (selected === spine) {
       const slot = rail.current.querySelector(".current");
       slot.focus({ preventScroll: true });
       if (!pulled) pull(spine, slot);
@@ -530,13 +526,13 @@ export function Atlas({
     keyTarget.current = null;
     // A slip can point to another hundred. Pull from the new physical slot
     // only after it is mounted and the scrolling rail has revealed it.
-    if (pendingPull.current === selected && flash == null) {
+    if (pendingPull.current === selected) {
       pendingPull.current = null;
       const slot = rail.current.querySelector(".current");
       slot.focus({ preventScroll: true });
       pull(selected, slot);
     }
-  }, [selected, range, flash == null]);
+  }, [selected, range]);
   const change = (n) => {
     const target = rangeSelection(
       catalog,
@@ -560,7 +556,7 @@ export function Atlas({
             return (
               <button
                 key={direction}
-                disabled={next == null || flash !== null}
+                disabled={next == null}
                 aria-label={direction < 0 ? "上一部影片" : "下一部影片"}
                 onClick={() => {
                   onStep({ key: next });
@@ -695,11 +691,8 @@ export function Atlas({
               {films.map((f, i) => {
                 const n = filmKey(f),
                   seen = history.has(n),
-                  active = focus === n,
+                  active = selected === n,
                   peek = hover === n;
-                const tab =
-                  selected === n ||
-                  (flash != null && rangeFor(selected) !== range && !i);
                 const markers = bySlot.get(n);
                 const progress = markers?.groups.find(
                   (r) => r.kind === "set" && r.spine === n,
@@ -737,7 +730,7 @@ export function Atlas({
                       }
                     }}
                     onBlur={() => setHover(null)}
-                    tabIndex={tab ? 0 : -1}
+                    tabIndex={active ? 0 : -1}
                     aria-label={
                       (ranked ? rankLabel(f.poll) : "#" + pad(n)) +
                       " " +
@@ -745,7 +738,7 @@ export function Atlas({
                       status +
                       (markers ? "，" + slipText(markers) : "")
                     }
-                    aria-pressed={selected === n}
+                    aria-pressed={active}
                     aria-expanded={active && pulled}
                     onClick={(e) => {
                       settle();

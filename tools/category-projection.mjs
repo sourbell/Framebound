@@ -58,11 +58,11 @@ import csv, io, json, sys
 wanted = json.loads(sys.argv[1])
 reader = csv.reader(io.TextIOWrapper(sys.stdin.buffer, encoding='utf-8-sig', newline=''), strict=True)
 header = next(reader)
-imdb, tmdb, genre, country, poster = [header.index(k) for k in ('imdb_id','id','genres','production_countries','poster_path')]
+imdb, tmdb, genre, country, poster, runtime = [header.index(k) for k in ('imdb_id','id','genres','production_countries','poster_path','runtime')]
 rows = []
 for row in reader:
     if row and wanted.get(row[imdb]) == row[tmdb]:
-        rows.append([row[imdb], row[genre], row[country], row[poster]])
+        rows.append([row[imdb], row[genre], row[country], row[poster], row[runtime]])
 print(json.dumps(rows))
 `, JSON.stringify(wanted)], { stdio: [fd, 'pipe', 'inherit'], encoding: 'utf8' })
     return JSON.parse(projection)
