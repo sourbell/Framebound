@@ -1,0 +1,7 @@
+/* Keep the single-file edition small: use a locally installed CJK font. */
+:root {
+  --body:
+    "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC",
+    sans-serif;
+  --display: "Instrument Serif", var(--body);
+}

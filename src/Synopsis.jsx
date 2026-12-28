@@ -3,13 +3,9 @@ import { ArrowUpRight } from "@phosphor-icons/react";
 import { createReader, previewText } from "./synopsis.js";
 import { Reconnect } from "./DoubanControls.jsx";
 
-const bridge = window.criterionBridge;
-const reader =
-  bridge?.synopsis &&
-  createReader(bridge.synopsis, {
-    getItem: (key) => localStorage.getItem(key),
-    setItem: (key, value) => localStorage.setItem(key, value),
-  });
+import { bridge, settings } from "./runtime.js";
+
+const reader = bridge?.synopsis && createReader(bridge.synopsis, settings);
 
 export function Synopsis({ id, active, open }) {
   const [text, setText] = useState(() => reader?.peek(id)?.text);

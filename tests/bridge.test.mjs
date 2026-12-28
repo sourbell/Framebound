@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import { parseHTML } from "linkedom";
+import { bundleScript } from "../tools/build-douban.mjs";
 
 const script = file => readFile(new URL("../public/" + file, import.meta.url), "utf8");
 const manifest = JSON.parse(await script("manifest.json"));
-const [mark, content, worker, frame] = await Promise.all([
-  script("douban-mark.js"), script("douban.js"), script("service-worker.js"), script("bridge.js"),
+const [content, worker, frame, userscript] = await Promise.all([
+  bundleScript("extension-content.js"), script("service-worker.js"),
+  bundleScript("extension-bridge.js"), bundleScript("douban-client.js"),
 ]);
 const origin = "https://movie.douban.com";
 const base = "chrome-extension://abc/";
@@ -29,9 +31,9 @@ const page = (html, next = "", total = 1) => me + '<div class="grid-view">' + ht
   '</div><div class="paginator"><span class="thispage" data-total-page="' + total +
   '"></span><span class="next">' + (next ? '<a href="' + next + '">后页</a>' : "") + "</span></div>";
 
-// Three isolated realms wired together like the runtime, worker and tab.
+// Three isolated extension realms or a userscript sandbox (or both).
 // No browser, accounts, persisted state or external requests.
-function run(responses = [], path = "/framebound", topNav = "") {
+function run(responses = [], path = "/framebound", topNav = "", installations = ["extension"], embedded = false) {
   const { document } = parseHTML('<html><body>'+topNav+'<nav id="db-nav-movie"><div class="nav-secondary"><ul></ul></div></nav></body></html>');
   let toTab, toWorker, action, opened, stopped = false;
   // linkedom doesn't implement the browser's document stream. Model its
@@ -76,7 +78,7 @@ function run(responses = [], path = "/framebound", topNav = "") {
     return { url: new URL(path, origin).href, status, ok: status === 200, text: async () => body };
   };
   const host = { stop: () => { stopped = true; } };
-  host.top = host;
+  host.top = embedded ? {} : host;
   const location = new URL(path, origin);
   const replacements = [];
   const history = {
@@ -87,11 +89,35 @@ function run(responses = [], path = "/framebound", topNav = "") {
       replacements.push(location.href);
     },
   };
-  vm.runInNewContext(mark + "\n;" + content, {
-    window: host, location, history, document, URL, URLSearchParams, fetch, AbortController, AbortSignal,
+  const context = {
+    window: host, location, history, document, URL, URLSearchParams, fetch, AbortController, AbortSignal, crypto,
     setTimeout: cb => setTimeout(cb, 0), clearTimeout,
-    chrome: { runtime: { ...runtime, onMessage: listener(cb => { toTab = cb; }) } },
-  });
+  };
+  let direct;
+  for (const installation of installations) {
+    if (installation === "extension") {
+      vm.runInNewContext(content, {
+        ...context,
+        chrome: { runtime: { ...runtime, onMessage: listener(cb => { toTab = cb; }) } },
+      });
+    } else {
+      const sandbox = { ...context, name: manifest.name, mount(api) {
+        assert.equal(direct, undefined, "only one userscript may mount");
+        direct = api;
+        document.open();
+        document.write('<!doctype html><html><body><div id="root"></div></body></html>');
+        document.close();
+      } };
+      const before = Object.keys(sandbox);
+      vm.runInNewContext("(() => {" + userscript + "\nFramebound.mountDouban(name, mount); })()", sandbox);
+      assert.deepEqual(Object.keys(sandbox), before, "no global userscript API");
+      assert.deepEqual(Object.keys(host), ["stop", "top"], "no page-visible API");
+    }
+  }
+  if (!installations.includes("extension") || direct) {
+    assert.equal(toTab, undefined);
+    return { api: direct, document, calls, requests, stopped, stream, replacements };
+  }
   vm.runInNewContext(worker, {
     chrome: {
       runtime: { ...runtime, onMessage: listener(cb => { toWorker = cb; }) },
@@ -117,12 +143,62 @@ function run(responses = [], path = "/framebound", topNav = "") {
   return { api: window.criterionBridge, document, calls, requests, post, stopped, opened, stream, focused, replacements };
 }
 
+function both(title, check) {
+  test("extension: " + title, () => check(run));
+  test("userscript: " + title, () => check((responses, path, nav) => run(responses, path, nav, ["userscript"])));
+}
+
 test("extension name, toolbar and standalone page share the Framebound brand", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  assert.deepEqual(manifest.content_scripts[0].js, ["douban.js"]);
   assert.equal(manifest.name, "帧藏 · Framebound");
   assert.equal(manifest.short_name, "Framebound");
   assert.equal(manifest.action.default_title, "打开" + manifest.name);
   assert.equal(parseHTML(html).document.title, manifest.name);
+});
+
+test("a userscript owns only its route and passes a private API directly to its app", () => {
+  for (const route of ["/framebound", "/framebound/", "/criterion", "/criterion/"]) {
+    const suffix = "?film=1317&from=a%2Fb#notes";
+    const { api, document, calls, stream, replacements } = run([], route + suffix, "", ["userscript"]);
+    assert.deepEqual(Object.keys(api), ["currentUser", "synopsis", "sync", "syncAll", "mark"]);
+    assert.equal(Object.isFrozen(api), true);
+    assert.equal(document.documentElement.hasAttribute("data-framebound-userscript"), true);
+    assert.deepEqual(stream, ["open", "write", "close"]);
+    assert.deepEqual(replacements, route.startsWith("/criterion") ? [origin + "/framebound" + suffix] : []);
+    assert.deepEqual(calls, []);
+  }
+  for (const route of ["/", "/framebound/extra", "/criterion2", "/subject/123/"]) {
+    const { document, calls, stream } = run([], route, "", ["userscript", "extension"]);
+    assert.equal(document.querySelectorAll("[data-afterimage-nav]").length, 1);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(stream, []);
+  }
+});
+
+test("neither installation claims embedded or off-origin documents", () => {
+  for (const installation of ["userscript", "extension"]) {
+    for (const [url, embedded] of [["/framebound", true], ["https://example.org/framebound", false]]) {
+      const { document, calls, stream } = run([], url, "", [installation], embedded);
+      assert.equal(document.querySelector("[data-afterimage-nav], iframe, #root"), null);
+      assert.deepEqual(stream, []);
+      assert.deepEqual(calls, []);
+    }
+  }
+});
+
+test("the first installed archive keeps its document in either execution order", () => {
+  for (const order of [["userscript", "extension"], ["extension", "userscript"], ["userscript", "userscript"]]) {
+    const { document, calls, stream } = run([], "/framebound", "", order);
+    assert.deepEqual(stream, ["open", "write", "close"]);
+    assert.equal(document.querySelectorAll("#root, iframe").length, 1);
+    assert.equal(!!document.querySelector("iframe"), order[0] === "extension");
+    assert.deepEqual(calls, []);
+  }
+  const legacy = '<iframe title="' + manifest.name + '" src="' + base + 'index.html"></iframe>';
+  const existing = run([], "/framebound", legacy, ["userscript"]);
+  assert.equal(existing.api, undefined);
+  assert.deepEqual(existing.stream, []);
 });
 
 test("atlas replaces the redirect page with a finished document without aborting first paint", () => {
@@ -167,7 +243,7 @@ test("route opens packaged UI, nav link leaves other Douban pages intact", () =>
   }
 });
 
-test("global navigation adds a single independent shortcut immediately after 豆品", () => {
+both("global navigation adds a single independent shortcut immediately after 豆品", (run) => {
   const nav = '<div id="db-global-nav"><div class="global-nav-items"><ul>' +
     '<li><a>电影</a></li><li><a href="https://market.douban.com/">豆品</a></li>' +
     '<li><a>更多</a></li></ul></div></div>';
@@ -196,7 +272,7 @@ const summary = '<div id="link-report-intra" class="indent">' +
   '<span property="v:summary">\n　　第一段 &amp; 两位主角。 <br/>　　第二段。' +
   '<script>unsafe()</script><a class="copyright">©豆瓣</a></span></div>';
 
-test("synopsis requests only a numeric subject id and returns just the complete plain text", async () => {
+both("synopsis requests only a numeric subject id and returns just the complete plain text", async (run) => {
   const { api, calls } = run([
     me + '<aside class="all hidden">误选内容</aside>' + summary,
     '<section id="link-report"><span class="short" property="v:summary">截断…</span>' +
@@ -212,7 +288,7 @@ test("synopsis requests only a numeric subject id and returns just the complete 
   assert.deepEqual(calls, ["/subject/123/", "/subject/456/", "/subject/789/"]);
 });
 
-test("synopsis distinguishes empty entries from verification, wrong films, and transient failures", async () => {
+both("synopsis distinguishes empty entries from verification, wrong films, and transient failures", async (run) => {
   const response = (url) => () => ({ ok: true, status: 200, url, text: async () => summary });
   for (const body of [404, 410, '<div id="link-report-intra"></div>', '<meta property="og:url" content="/subject/123">'])
     assert.equal(await run([body]).api.synopsis("123"), "");
@@ -285,7 +361,7 @@ test("a stale content script reports a reload request for unsupported operations
   await assert.rejects(window.criterionBridge.currentUser(), error => !error.code);
 });
 
-test("two pages return only title, aliases, date, year, numeric subject id and progress", async () => {
+both("two pages return only title, aliases, date, year, numeric subject id and progress", async (run) => {
   const { api, calls } = run([me, me, page(first, "?start=1", 2), page(last, "", 2)]);
   assert.equal(await api.currentUser(), "cinefan");
   const progress = [];
@@ -298,7 +374,7 @@ test("two pages return only title, aliases, date, year, numeric subject id and p
   assert.equal(calls.at(-1), "/people/cinefan/collect?start=1&sort=time&mode=grid");
 });
 
-test("a 200 response that stays on /mine identifies the owner and rechecks it before syncing", async () => {
+both("a 200 response that stays on /mine identifies the owner and rechecks it before syncing", async (run) => {
   const { api, calls } = run([
     mineNav, mine, mineNav, minePage(origin + "/people/cinefan/collect"),
     page(first).replace(me, mineNav),
@@ -310,7 +386,7 @@ test("a 200 response that stays on /mine identifies the owner and rechecks it be
   assert.deepEqual(calls, ["/", "/mine", "/", "/mine", "/people/cinefan/collect?start=0&sort=time&mode=grid"]);
 });
 
-test("conflicting profiles, off-site links and friends' lists cannot authorize synchronization", async () => {
+both("conflicting profiles, off-site links and friends' lists cannot authorize synchronization", async (run) => {
   for (const [profile, slug] of [
     [minePage("/people/cinefan/collect", "/people/other/collect"), "cinefan"],
     [minePage("https://example.org/people/cinefan/collect"), "cinefan"],
@@ -323,7 +399,7 @@ test("conflicting profiles, off-site links and friends' lists cannot authorize s
   }
 });
 
-test("a missing date stays unknown without dropping the film or truncating later pages", async () => {
+both("a missing date stays unknown without dropping the film or truncating later pages", async (run) => {
   const undated = first.replace('<span class="date">2026-06-28</span>', "");
   const { api, calls } = run([me, page(undated, "?start=1", 2), page(last, "", 2)]);
   const progress = [];
@@ -333,7 +409,7 @@ test("a missing date stays unknown without dropping the film or truncating later
   assert.equal(calls.at(-1), "/people/cinefan/collect?start=1&sort=time&mode=grid");
 });
 
-test("logged out, empty account, and changed identity have distinct outcomes", async () => {
+both("logged out, empty account, and changed identity have distinct outcomes", async (run) => {
   assert.equal(await run(['<nav id="db-global-nav"><a href="/login">登录</a></nav>']).api.currentUser(), null);
   assert.equal((await run([me, page("<h1>我看过的电影(0)</h1>")]).api.sync("cinefan")).length, 0);
   const { api, calls } = run([me]);
@@ -341,7 +417,7 @@ test("logged out, empty account, and changed identity have distinct outcomes", a
   assert.deepEqual(calls, ["/"]);
 });
 
-test("rate limits, malformed pages, repeated records and untrusted pagination fail closed", async () => {
+both("rate limits, malformed pages, repeated records and untrusted pagination fail closed", async (run) => {
   for (const [responses, error] of [
     [[403], /访问/], [[429], /访问/], [["<html></html>"], /识别/],
     [[page(first, "", 2)], /不完整/],
@@ -356,7 +432,7 @@ test("rate limits, malformed pages, repeated records and untrusted pagination fa
   }
 });
 
-test("abort cancels in-flight reading and never returns a partial list", async () => {
+both("abort cancels in-flight reading and never returns a partial list", async (run) => {
   const controller = new AbortController();
   const { api, calls } = run([me, signal => new Promise((resolve, reject) => {
     signal.addEventListener("abort", () => reject(signal.reason), { once: true });
@@ -366,7 +442,7 @@ test("abort cancels in-flight reading and never returns a partial list", async (
   assert.equal(calls.length, 2);
 });
 
-test("syncAll checks the same owner and paginates watched and wished separately", async () => {
+both("syncAll checks the same owner and paginates watched and wished separately", async (run) => {
   const wished = film(789, "牯岭街少年杀人事件", "2025-08-03");
   const { api, calls } = run([me, page(first), me, page(last, "?start=1", 2), page(wished, "", 2)]);
   const progress = [];
@@ -385,7 +461,7 @@ test("syncAll checks the same owner and paginates watched and wished separately"
   ]);
 });
 
-test("empty lists need an explicit zero count and don't masquerade as a missing page", async () => {
+both("empty lists need an explicit zero count and don't masquerade as a missing page", async (run) => {
   const empty = page("<h1>我想看的电影 (0)</h1>");
   const { api } = run([me, page(first), me, empty]);
   const result = await api.syncAll("cinefan");
@@ -394,7 +470,7 @@ test("empty lists need an explicit zero count and don't masquerade as a missing 
   await assert.rejects(run([me, page(first), me, page("")]).api.syncAll("cinefan"), /想看/);
 });
 
-test("a failed wish list or changed owner rejects the entire import", async () => {
+both("a failed wish list or changed owner rejects the entire import", async (run) => {
   for (const [responses, error] of [
     [[me.replace("cinefan", "other")], /账号/],
     [[me, 429], /限制/],
@@ -418,7 +494,7 @@ test("one list's cursor never authorizes a page from another list", async () => 
   assert.equal(calls.length, 2);
 });
 
-test("cancel during wish import blocks writes until released, with no partial result", async () => {
+both("cancel during wish import blocks writes until released, with no partial result", async (run) => {
   const controller = new AbortController();
   const { api, calls } = run([me, page(first), me, page(last), me]);
   const pending = api.syncAll("cinefan", p => {
@@ -459,7 +535,7 @@ function interestForm(status = "", { comment = "", rating = "", tags = [], actio
 }
 const posts = requests => requests.filter(r => r.method === "POST");
 
-test("mark creates only a private wish or first viewing, then checks the returned state", async () => {
+both("mark creates only a private wish or first viewing, then checks the returned state", async (run) => {
   for (const goal of ["wish", "collect"]) {
     const { api, requests } = run([
       subjectPage(false), me, interestForm(), confirmation, interestForm(goal),
@@ -480,7 +556,7 @@ test("mark creates only a private wish or first viewing, then checks the returne
   }
 });
 
-test("state changes without confirmed privacy are flagged and never resubmitted", async () => {
+both("state changes without confirmed privacy are flagged and never resubmitted", async (run) => {
   for (const goal of ["wish", "collect"]) {
     const { api, requests } = run([
       subjectPage(false), me, interestForm(), confirmation, interestForm(goal, { privateMark: false }),
@@ -492,7 +568,7 @@ test("state changes without confirmed privacy are flagged and never resubmitted"
   }
 });
 
-test("marking a previously wished film watched updates it in place", async () => {
+both("marking a previously wished film watched updates it in place", async (run) => {
   const { api, requests } = run([
     subjectPage(true), me, interestForm("wish"), confirmation, interestForm("collect"),
   ]);
@@ -503,7 +579,7 @@ test("marking a previously wished film watched updates it in place", async () =>
   assert.equal(posts(requests)[0].body.get("interest"), "collect");
 });
 
-test("unwish removes only a plain wish and verifies that it disappeared after the redirect", async () => {
+both("unwish removes only a plain wish and verifies that it disappeared after the redirect", async (run) => {
   for (const response of [302, () => ({ type: "opaqueredirect", status: 0 })]) {
     const { api, requests } = run([
       subjectPage(true), me, interestForm("wish"), response, interestForm(),
@@ -519,7 +595,7 @@ test("unwish removes only a plain wish and verifies that it disappeared after th
   }
 });
 
-test("mark does not post when the requested interest is already current", async () => {
+both("mark does not post when the requested interest is already current", async (run) => {
   for (const [current, goal] of [["wish", "wish"], ["collect", "collect"], ["", "unwish"]]) {
     const { api, requests } = run([subjectPage(!!current), me, interestForm(current)]);
     assert.deepEqual(structuredClone(await api.mark("cinefan", "123", goal)),
@@ -528,7 +604,7 @@ test("mark does not post when the requested interest is already current", async 
   }
 });
 
-test("a pending mark excludes both duplicate writes and a simultaneous import", async () => {
+both("a pending mark excludes both duplicate writes and a simultaneous import", async (run) => {
   let release;
   const response = new Promise(resolve => { release = resolve; });
   const { api, requests } = run([() => response, me, interestForm(), confirmation, interestForm("wish")]);
@@ -540,14 +616,19 @@ test("a pending mark excludes both duplicate writes and a simultaneous import", 
   assert.equal(posts(requests).length, 1);
 });
 
-test("mark validates the subject, operation and sender before sending any request", async () => {
-  const { api, post, requests } = run();
+both("mark validates the subject and operation before sending any request", async (run) => {
+  const { api, requests } = run();
   for (const id of ["", "-1", "0", "123/4", "../mine", "123?ck=x", "123456789012345", 123, ["123"]])
     await assert.rejects(api.mark("cinefan", id, "wish"));
   for (const goal of ["remove", "delete", "watching", "share", ""])
     await assert.rejects(api.mark("cinefan", "123", goal));
   for (const slug of [null, "", ["cinefan"], "a/b", "cinefan?x=y"])
     await assert.rejects(api.mark(slug, "123", "wish"));
+  assert.deepEqual(requests, []);
+});
+
+test("extension mark validates the sender before sending any request", async () => {
+  const { post, requests } = run();
   for (const sender of [{ ...source, url: origin }, { ...source, frameId: 0 }, { ...source, id: "other" }]) {
     const result = await post({ channel: "criterion:sync", operation: "mark", slug: "cinefan", id: "123", interest: "wish" }, sender);
     assert.equal(result, undefined);
@@ -555,7 +636,7 @@ test("mark validates the subject, operation and sender before sending any reques
   assert.deepEqual(requests, []);
 });
 
-test("wrong identities, wrong subjects and unsafe form targets are never written", async () => {
+both("wrong identities, wrong subjects and unsafe form targets are never written", async (run) => {
   const subject = subjectPage(false);
   for (const responses of [
     [subject.replace("cinefan", "other"), me, interestForm()],
@@ -576,7 +657,7 @@ test("wrong identities, wrong subjects and unsafe form targets are never written
   }
 });
 
-test("changing an interest cannot downgrade a watched film or erase notes, tags or ratings", async () => {
+both("changing an interest cannot downgrade a watched film or erase notes, tags or ratings", async (run) => {
   for (const [current, goal, fields] of [
     ["collect", "unwish"], ["collect", "wish"],
     ["wish", "unwish", { comment: "要保留的短评" }],
@@ -590,7 +671,7 @@ test("changing an interest cannot downgrade a watched film or erase notes, tags 
   }
 });
 
-test("a bad receipt, failed verification or unchanged state cannot be reported as a successful write", async () => {
+both("a bad receipt, failed verification or unchanged state cannot be reported as a successful write", async (run) => {
   for (const [receipt, after] of [
     [JSON.stringify({ r: 1 }), interestForm()],
     [JSON.stringify({ r: 1 }), interestForm("wish")],

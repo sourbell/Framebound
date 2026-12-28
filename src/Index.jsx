@@ -30,6 +30,7 @@ import {
   snapshots,
 } from "./catalogue.js";
 import { CatalogueTools } from "./CatalogueTools.jsx";
+import { settings } from "./runtime.js";
 import "./poster-wall.css";
 
 const layoutKey = "afterimage.v1.catalogLayout";
@@ -207,7 +208,7 @@ function viewRow(choose, { film, direct }, query) {
 
 function savedLayout() {
   try {
-    return localStorage.getItem(layoutKey) === "wall" ? "wall" : "list";
+    return settings.getItem(layoutKey) === "wall" ? "wall" : "list";
   } catch {
     return "list";
   }
@@ -270,7 +271,7 @@ export const FilmIndex = memo(function FilmIndex({
     }
     setLayout(next);
     try {
-      localStorage.setItem(layoutKey, next);
+      settings.setItem(layoutKey, next);
     } catch {
       // The in-memory selection still works when storage is unavailable.
     }

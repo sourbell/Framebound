@@ -1,5 +1,9 @@
-(() => {
-  const origin = "https://movie.douban.com";
+import { mark } from "./douban-mark.js";
+
+const origin = "https://movie.douban.com";
+
+// Run at document-start so a redirect on Douban's 404 page can't take over.
+export function routeDouban(name, mount) {
   const route = "/framebound";
   if (location.origin !== origin || window.top !== window) return;
 
@@ -27,7 +31,7 @@
       link.target = "_blank";
       link.rel = "noopener noreferrer";
       link.setAttribute("data-afterimage-nav", "");
-      link.textContent = chrome.runtime.getManifest().name;
+      link.textContent = name;
       item.append(link);
       if (market) market.after(item);
       else target.append(item);
@@ -38,26 +42,149 @@
     return;
   }
 
-  // Replace Douban's redirecting 404 before its scripts run. Aborting the
-  // navigation at document_start can leave the tab waiting for its first paint.
-  // Complete a new, static document stream; keep all personal UI in the frame.
-  document.open();
-  document.write(
-    '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"></head>' +
-      '<body style="margin:0;background:#100f0e;overflow:hidden"></body></html>',
-  );
-  document.close();
-  document.title = chrome.runtime.getManifest().name;
-  const frame = document.createElement("iframe");
-  frame.title = document.title;
-  frame.allow = "clipboard-write 'src'";
-  frame.style.cssText = "display:block;border:0;width:100%;height:100vh";
-  frame.src = chrome.runtime.getURL("index.html");
-  document.body.append(frame);
-  // The host document is otherwise empty. Route the first arrow key into
-  // the atlas without waiting for a mouse click, only on /framebound.
-  frame.focus({ preventScroll: true });
+  // Both installations may run at document-start. Leave an existing archive
+  // alone, including older extension versions that predate the ownership flag.
+  if (
+    document.documentElement?.hasAttribute("data-framebound-userscript") ||
+    document.querySelector("iframe[data-framebound-extension]") ||
+    document.querySelector(
+      'iframe[src^="chrome-extension://"][src$="/index.html"]',
+    )?.title === name
+  )
+    return;
+  mount();
+}
 
+// In a userscript the caller and the same-origin handler are in the same
+// sandbox. Pass the API directly to the app; never publish a message listener,
+// a page-visible bridge, or the lower-level account/form helpers.
+export function mountDouban(name, mount) {
+  routeDouban(name, () => {
+    const claim = () =>
+      document.documentElement?.setAttribute("data-framebound-userscript", "");
+    claim();
+    const receive = createDoubanHandler();
+    mount(
+      createDoubanClient((operation, fields) =>
+        receive({ operation, ...fields }),
+      ),
+    );
+    // The synchronous document replacement may have created a new <html>.
+    claim();
+  });
+}
+
+// Both targets share list validation, cancellation and write serialization.
+// Only the extension iframe needs a transport across execution contexts.
+export function createDoubanClient(rpc) {
+  function pause(signal) {
+    return new Promise((resolve, reject) => {
+      const abort = () => {
+        clearTimeout(timer);
+        reject(signal.reason);
+      };
+      const timer = setTimeout(() => {
+        signal?.removeEventListener("abort", abort);
+        resolve();
+      }, 1800);
+      signal?.addEventListener("abort", abort, { once: true });
+    });
+  }
+
+  let busy = false;
+  async function exclusive(work) {
+    if (busy) throw new Error("正在同步，请稍候。");
+    busy = true;
+    try {
+      return await work();
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function syncLists(slug, onProgress, signal, both) {
+    signal?.throwIfAborted();
+    const request = crypto.randomUUID();
+    const cancel = () => rpc("cancel", { request }).catch(() => {});
+    const ids = new Set();
+    async function readList(list) {
+      const films = [];
+      let start = 0;
+      let total;
+      // A distinct operation keeps older scripts from returning watched
+      // films when they do not yet support the wish list.
+      const operation = list === "wish" ? "wishPage" : "page";
+      for (let page = 1; ; page++) {
+        signal?.throwIfAborted();
+        const data = await rpc(operation, { request, slug, start });
+        signal?.throwIfAborted();
+        for (const film of data.films) {
+          if (ids.has(film.id))
+            throw new Error("豆瓣记录在同步期间有变动，请稍后重新同步。");
+          ids.add(film.id);
+          films.push(film);
+        }
+        if (total && data.total && total !== data.total)
+          throw new Error("豆瓣分页发生变化，请稍后重新同步。");
+        total = data.total || total;
+        onProgress?.({
+          page,
+          total,
+          count: films.length,
+          ...(both && { list }),
+        });
+        signal?.throwIfAborted();
+        if (data.next == null) {
+          if (total && page !== total)
+            throw new Error("豆瓣分页不完整，未替换本地记录。");
+          return films;
+        }
+        start = data.next;
+        await pause(signal);
+      }
+    }
+    signal?.addEventListener("abort", cancel, { once: true });
+    try {
+      const watched = await readList("collect");
+      if (!both) return watched;
+      await pause(signal);
+      const wishes = await readList("wish");
+      return { watched, wishes };
+    } catch (error) {
+      signal?.throwIfAborted();
+      throw error;
+    } finally {
+      signal?.removeEventListener("abort", cancel);
+    }
+  }
+
+  return Object.freeze({
+    currentUser: () => rpc("identity"),
+    synopsis: (id) => rpc("synopsis", { id }),
+    sync: (slug, onProgress, signal) =>
+      exclusive(() => syncLists(slug, onProgress, signal, false)),
+    syncAll: (slug, onProgress, signal) =>
+      exclusive(() => syncLists(slug, onProgress, signal, true)),
+    mark: (slug, id, interest) =>
+      exclusive(() => {
+        const submit = () => rpc("mark", { slug, id, interest });
+        // Serialise changes across archive tabs as well as within this frame.
+        return globalThis.navigator?.locks
+          ? navigator.locks.request(
+              "frame:mark:" + id,
+              { ifAvailable: true },
+              (lock) => {
+                if (!lock)
+                  throw new Error("另一页正在标记这部影片，请稍后核对。");
+                return submit();
+              },
+            )
+          : submit();
+      }),
+  });
+}
+
+export function createDoubanHandler() {
   const sessionError = "豆瓣账号发生变化，请重新确认后再同步。";
   const parseError = "未能识别豆瓣「看过」页面，未替换本地记录。";
   const blockedError =
@@ -303,7 +430,7 @@
 
   let activeRequest;
   let cursor;
-  async function receive(message) {
+  return async function receive(message) {
     const { operation, request, slug, start } = message;
     // Looking up a film must never take the sync lock or change its cursor.
     if (operation === "synopsis") return synopsis(message.id);
@@ -319,9 +446,7 @@
     try {
       if (operation === "identity") return await identity(controller.signal);
       if (operation === "mark") {
-        if (typeof globalThis.frameDoubanMark !== "function")
-          throw new Error("请重新加载帧藏扩展，并刷新当前页面。");
-        return await globalThis.frameDoubanMark(
+        return await mark(
           { slug, id: message.id, interest: message.interest },
           { read, identity, account, signal: controller.signal },
         );
@@ -361,18 +486,5 @@
     } finally {
       activeRequest = undefined;
     }
-  }
-
-  chrome.runtime.onMessage.addListener((message, sender, reply) => {
-    if (
-      sender.id !== chrome.runtime.id ||
-      message?.channel !== "criterion:sync"
-    )
-      return;
-    receive(message).then(
-      (value) => reply({ value }),
-      (error) => reply({ error: error.message, code: error.code }),
-    );
-    return true;
-  });
-})();
+  };
+}

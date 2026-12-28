@@ -36,8 +36,14 @@ import {
 } from "./doubanSync.js";
 import { MarkFeedback, MarkToggle, WishConfirm } from "./DoubanControls.jsx";
 
-const bridge = window.criterionBridge;
-const installed = location.protocol === "chrome-extension:";
+import {
+  bridge,
+  installed,
+  loadCatalog,
+  onChange,
+  settings,
+  tab,
+} from "./runtime.js";
 const key = (profile) => "afterimage.v1." + profile;
 const returnFilm = key("reconnectFilm");
 const icons = { weight: "light", size: 20 };
@@ -55,7 +61,7 @@ function Wordmark() {
 
 function storage(k, fallback) {
   try {
-    const value = localStorage.getItem(key(k));
+    const value = settings.getItem(key(k));
     return value ? JSON.parse(value) : fallback();
   } catch {
     return fallback();
@@ -67,8 +73,7 @@ export function App() {
   const [error, setError] = useState(false);
   useEffect(() => {
     let live = true;
-    fetch("./catalog.json")
-      .then((r) => r.json())
+    loadCatalog()
       .then((rows) => {
         if (!rows.length) throw Error();
         if (live) setCatalog(rows);
@@ -134,9 +139,9 @@ function Collection({ catalog }) {
   // Keep only the film position in this tab. Never persist a write request
   // or put an account, diary data or pending action in the Douban URL.
   const [resume] = useState(() => {
-    if (!installed) return;
+    if (!installed || !tab) return;
     try {
-      const saved = JSON.parse(sessionStorage.getItem(returnFilm));
+      const saved = JSON.parse(tab.getItem(returnFilm));
       if (saved?.source !== source) return;
       if (poll) return works.find((f) => filmKey(f) === saved.key);
       return index.byNumber.get(saved.key) ?? index.members.get(saved.key);
@@ -145,9 +150,9 @@ function Collection({ catalog }) {
     }
   });
   useEffect(() => {
-    if (!installed) return;
+    if (!installed || !tab) return;
     try {
-      sessionStorage.removeItem(returnFilm);
+      tab.removeItem(returnFilm);
     } catch {
       // The diary is independent of optional tab navigation state.
     }
@@ -276,8 +281,8 @@ function Collection({ catalog }) {
   }
   function commit(value, mode = profile) {
     try {
-      localStorage.setItem(key(mode), JSON.stringify(value));
-      if (!installed) localStorage.setItem(key("mode"), JSON.stringify(mode));
+      settings.setItem(key(mode), JSON.stringify(value));
+      if (!installed) settings.setItem(key("mode"), JSON.stringify(mode));
     } catch {
       notice("保存失败，请检查浏览器的本地存储空间。");
       return false;
@@ -289,13 +294,10 @@ function Collection({ catalog }) {
   // Make the setting and confirmed writes visible to other open archive tabs.
   useEffect(() => {
     if (!canMark) return;
-    const refresh = (event) => {
-      if (event.key !== key("personal") || !event.newValue) return;
+    return onChange(key("personal"), () => {
       setData(storage("personal", blank));
       setMarkStatus((status) => (status?.busy ? status : null));
-    };
-    window.addEventListener("storage", refresh);
-    return () => window.removeEventListener("storage", refresh);
+    });
   }, [canMark]);
   const dismissSearch = useCallback(() => setSearch(false), []);
   const select = useCallback(
@@ -347,7 +349,7 @@ function Collection({ catalog }) {
       });
     }
     try {
-      localStorage.setItem(key("catalogueSource"), JSON.stringify(next));
+      settings.setItem(key("catalogueSource"), JSON.stringify(next));
     } catch {
       // The switch still works with session-only preferences.
     }
@@ -644,7 +646,7 @@ function Collection({ catalog }) {
         rememberFilm={() => {
           const { source, key } = markStatus.job;
           try {
-            sessionStorage.setItem(returnFilm, JSON.stringify({ source, key }));
+            tab?.setItem(returnFilm, JSON.stringify({ source, key }));
           } catch {
             // Still allow the user to refresh when tab storage is disabled.
           }

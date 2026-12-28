@@ -452,7 +452,7 @@ export function DataPanel({
           ) : (
             <div className="sync-box">
               <p>
-                本地预览不读取豆瓣账号。安装扩展后可直接同步，也可以导入自己的
+                本地预览不读取豆瓣账号。安装扩展或油猴脚本后可直接同步，也可以导入自己的
                 JSON。
               </p>
               <input
@@ -538,7 +538,7 @@ export function DataPanel({
           目录更新于 2026.12.26 · 收录至 #{pad(catalog.at(-1).spine)}
           ，含套装与预告。
           <br />
-          目录随扩展更新，豆瓣同步更新「看过」和「想看」。{" "}
+          目录随帧藏版本更新，豆瓣同步更新「看过」和「想看」。{" "}
           <a
             href="https://www.criterion.com/shop/collection/754-coming-soon/list"
             className="underline"

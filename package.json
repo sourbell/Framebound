@@ -1,6 +1,6 @@
 {
   "name": "framebound-extension",
-  "version": "0.1.43",
+  "version": "0.1.44",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,6 +10,9 @@
     "test": "node --test tests/bridge.test.mjs tests/wish-recovery.test.mjs tests/synopsis.test.mjs tests/library.test.mjs tests/catalogue.test.mjs tests/catalogue-view.test.mjs tests/journey.test.mjs tests/players.test.mjs tests/polls.test.mjs tools/catalog.test.mjs tools/logo-quality.test.mjs",
     "prebuild": "node tools/prepare-local.mjs",
     "build": "vite build",
+    "prebuild:userscript": "node tools/prepare-local.mjs",
+    "build:userscript": "node tools/build-userscript.mjs",
+    "test:userscript": "npm run build:userscript && node --test tests/userscript.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

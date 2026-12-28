@@ -2,7 +2,7 @@
 // Use exclusive creation so a fresh install never overwrites existing data.
 import { writeFileSync } from "node:fs";
 
-const defaults = {
+export const defaults = {
   "imdb-ratings": { ratings: {} },
   "douban-ratings": { ratings: {}, dates: {}, imdbRatings: {}, imdbDates: {} },
   "bfi-ratings": { films: {} },

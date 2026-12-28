@@ -15,6 +15,7 @@ import {
   PlayCircle,
 } from "@phosphor-icons/react";
 import { appLink, copyValue, defaultLink, playerLinks } from "./players.js";
+import { settings } from "./runtime.js";
 
 const PlayerContext = createContext(null);
 const preferenceKey = "afterimage.v1.player";
@@ -31,7 +32,7 @@ function launchProps(link) {
 export function PlayerPreference({ children, notice }) {
   const [preferred, setPreferred] = useState(() => {
     try {
-      return localStorage.getItem(preferenceKey);
+      return settings.getItem(preferenceKey);
     } catch {
       return null;
     }
@@ -39,7 +40,7 @@ export function PlayerPreference({ children, notice }) {
   function remember(player) {
     setPreferred(player);
     try {
-      localStorage.setItem(preferenceKey, player);
+      settings.setItem(preferenceKey, player);
     } catch {
       // The launch still works with session-only preferences.
     }
