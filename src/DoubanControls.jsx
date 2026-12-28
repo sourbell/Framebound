@@ -85,7 +85,7 @@ export function Reconnect({ onClick }) {
   return (
     <a
       className="underline"
-      href="https://movie.douban.com/criterion"
+      href="https://movie.douban.com/framebound"
       target="_top"
       rel="noreferrer"
       onClick={onClick}

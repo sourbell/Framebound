@@ -2,6 +2,16 @@
 
 一款在豆瓣电影里使用的个人观影记录扩展。沿着一排书脊找电影，把初看、重看和每次散场后的札记放在一起。
 
+[从源码安装](#从源码安装) · [在豆瓣打开帧藏（需先安装）](https://movie.douban.com/framebound)
+
+![Criterion 收藏图谱：从书架抽出第 147 号《花样年华》，查看观看次数和上次札记](docs/screenshots/shelf.png)
+
+| BFI 影评人榜 · 海报墙 | 影片详情 · 跨榜排名与重看 | 观影历程 · 按年回顾 |
+| :---: | :---: | :---: |
+| [![BFI 2022 影评人榜前十名，彩色海报标记已看或当前选中的电影](docs/screenshots/rankings.png)](docs/screenshots/rankings.png) | [![《花样年华》的 CC 编号、三份榜单排名和历次札记](docs/screenshots/record.png)](docs/screenshots/record.png) | [![按时间倒序浏览观看日期、电影和札记](docs/screenshots/journey.png)](docs/screenshots/journey.png) |
+
+截图使用示例片库，点击小图可查看大图。安装后从空片库开始。
+
 ## 片单与记录
 
 - **Criterion Collection**：按 Spine 编号浏览，展开套装后，也能单独记录没有独立编号的电影。
@@ -23,7 +33,7 @@ npm run build
 
 1. 打开浏览器的扩展管理页，开启开发者模式，选择「加载已解压的扩展程序」。
 2. 选择仓库里的 **`dist/client`** 目录。该目录的第一层应当能看到 `manifest.json`，不要选择源码根目录。
-3. 刷新豆瓣电影页，点击「豆品」旁的「帧藏 · Framebound」，或打开 [豆瓣电影 /criterion](https://movie.douban.com/criterion)。这个地址只有安装扩展后才会显示图谱。
+3. 刷新豆瓣电影页，点击「豆品」旁的「帧藏 · Framebound」，或打开 [豆瓣电影 /framebound](https://movie.douban.com/framebound)。这个地址只有安装扩展后才会显示图谱。旧书签 `/criterion` 也会自动切换到新地址。
 4. 使用自己的豆瓣账号登录。在「同步豆瓣」里核对账号和「看过」「想看」数量，再确认导入。也可以不登录，直接记录。
 
 **更新**：在原目录拉取新版，重新运行 `npm ci` 和 `npm run build`，在扩展管理页点「重新加载」并刷新豆瓣页面。请保留原目录，不要卸载重装。更换扩展 ID、浏览器配置或清空本地数据可能丢失仅保存在本机的记录。

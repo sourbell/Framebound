@@ -1,5 +1,5 @@
 chrome.action.onClicked.addListener(() => {
-  chrome.tabs.create({ url: "https://movie.douban.com/criterion" });
+  chrome.tabs.create({ url: "https://movie.douban.com/framebound" });
 });
 
 // Only the packaged UI may talk to the isolated script in its own parent tab.

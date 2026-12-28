@@ -31,7 +31,7 @@ const page = (html, next = "", total = 1) => me + '<div class="grid-view">' + ht
 
 // Three isolated realms wired together like the runtime, worker and tab.
 // No browser, accounts, persisted state or external requests.
-function run(responses = [], pathname = "/criterion", topNav = "") {
+function run(responses = [], path = "/framebound", topNav = "") {
   const { document } = parseHTML('<html><body>'+topNav+'<nav id="db-nav-movie"><div class="nav-secondary"><ul></ul></div></nav></body></html>');
   let toTab, toWorker, action, opened, stopped = false;
   // linkedom doesn't implement the browser's document stream. Model its
@@ -77,8 +77,18 @@ function run(responses = [], pathname = "/criterion", topNav = "") {
   };
   const host = { stop: () => { stopped = true; } };
   host.top = host;
+  const location = new URL(path, origin);
+  const replacements = [];
+  const history = {
+    state: {},
+    replaceState(state, title, url) {
+      assert.equal(state, this.state);
+      location.href = new URL(url, location).href;
+      replacements.push(location.href);
+    },
+  };
   vm.runInNewContext(mark + "\n;" + content, {
-    window: host, location: { origin, pathname }, document, URL, URLSearchParams, fetch, AbortController, AbortSignal,
+    window: host, location, history, document, URL, URLSearchParams, fetch, AbortController, AbortSignal,
     setTimeout: cb => setTimeout(cb, 0), clearTimeout,
     chrome: { runtime: { ...runtime, onMessage: listener(cb => { toTab = cb; }) } },
   });
@@ -104,7 +114,7 @@ function run(responses = [], pathname = "/criterion", topNav = "") {
     setTimeout: cb => setTimeout(cb, 0), clearTimeout,
   });
   action();
-  return { api: window.criterionBridge, document, calls, requests, post, stopped, opened, stream, focused };
+  return { api: window.criterionBridge, document, calls, requests, post, stopped, opened, stream, focused, replacements };
 }
 
 test("extension name, toolbar and standalone page share the Framebound brand", async () => {
@@ -116,8 +126,9 @@ test("extension name, toolbar and standalone page share the Framebound brand", a
 });
 
 test("atlas replaces the redirect page with a finished document without aborting first paint", () => {
-  for (const route of ["/criterion", "/criterion/"]) {
+  for (const route of ["/framebound", "/framebound/"]) {
     const atlas = run([], route, '<script>location.href="/"</script>');
+    assert.deepEqual(atlas.replacements, []);
     assert.equal(atlas.stopped, false);
     assert.deepEqual(atlas.stream, ["open", "write", "close"]);
     assert.equal(atlas.document.querySelector("script, nav"), null);
@@ -129,17 +140,31 @@ test("atlas replaces the redirect page with a finished document without aborting
   }
 });
 
+test("legacy bookmarks switch to Framebound in place with their query and fragment intact", () => {
+  for (const route of ["/criterion", "/criterion/"]) {
+    const suffix = "?film=1317&from=a%2Fb#notes";
+    const atlas = run([], route + suffix);
+    assert.deepEqual(atlas.replacements, [origin + "/framebound" + suffix]);
+    assert.deepEqual(atlas.stream, ["open", "write", "close"]);
+    assert.equal(atlas.document.querySelector("iframe").src, base + "index.html");
+    assert.deepEqual(atlas.calls, []);
+  }
+});
+
 test("route opens packaged UI, nav link leaves other Douban pages intact", () => {
   const atlas = run();
-  assert.equal(atlas.opened, origin + "/criterion");
+  assert.equal(atlas.opened, origin + "/framebound");
   assert.equal(atlas.document.querySelector("iframe").src, base + "index.html");
   assert.deepEqual(atlas.calls, []);
-  const home = run([], "/");
-  assert.equal(home.focused, undefined);
-  assert.deepEqual(home.stream, []);
-  assert.equal(home.stopped, false);
-  assert.equal(home.document.querySelector(".nav-secondary a").href, origin + "/criterion");
-  assert.deepEqual(home.calls, []);
+  for (const path of ["/", "/framebound/extra", "/criterion/extra", "/framebound2", "/criterion2"]) {
+    const home = run([], path);
+    assert.equal(home.focused, undefined);
+    assert.deepEqual(home.stream, []);
+    assert.deepEqual(home.replacements, []);
+    assert.equal(home.stopped, false);
+    assert.equal(home.document.querySelector(".nav-secondary a").href, origin + "/framebound");
+    assert.deepEqual(home.calls, []);
+  }
 });
 
 test("global navigation adds a single independent shortcut immediately after 豆品", () => {
@@ -150,7 +175,7 @@ test("global navigation adds a single independent shortcut immediately after 豆
   assert.deepEqual(Array.from(document.querySelectorAll(".global-nav-items li"), el=>el.textContent),
     ["电影", "豆品", manifest.name, "更多"]);
   const shortcut = document.querySelector("[data-afterimage-nav]");
-  assert.equal(shortcut.href, origin + "/criterion");
+  assert.equal(shortcut.href, origin + "/framebound");
   assert.equal(shortcut.target, "_blank");
   assert.equal(document.querySelector(".nav-secondary a"), null);
   assert.deepEqual(calls, []);

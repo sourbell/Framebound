@@ -1,9 +1,16 @@
 (() => {
   const origin = "https://movie.douban.com";
-  const route = "/criterion";
+  const route = "/framebound";
   if (location.origin !== origin || window.top !== window) return;
 
-  if (![route, route + "/"].includes(location.pathname)) {
+  if (["/criterion", "/criterion/"].includes(location.pathname)) {
+    // Update old bookmarks in place before Douban's redirect can run.
+    history.replaceState(
+      history.state,
+      "",
+      route + location.search + location.hash,
+    );
+  } else if (![route, route + "/"].includes(location.pathname)) {
     const addLink = () => {
       const list = document.querySelector(
         "#db-global-nav .global-nav-items ul",
@@ -48,7 +55,7 @@
   frame.src = chrome.runtime.getURL("index.html");
   document.body.append(frame);
   // The host document is otherwise empty. Route the first arrow key into
-  // the atlas without waiting for a mouse click, only on /criterion.
+  // the atlas without waiting for a mouse click, only on /framebound.
   frame.focus({ preventScroll: true });
 
   const sessionError = "豆瓣账号发生变化，请重新确认后再同步。";

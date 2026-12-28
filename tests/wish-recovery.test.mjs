@@ -83,7 +83,7 @@ test("a lost connection saves the wish, restores its film and only retries on co
   await click(confirm());
   assert.deepEqual(read().wishes, [843, 1317]);
   const refresh = find('.mark-feedback a[target="_top"]');
-  assert.equal(refresh?.href, "https://movie.douban.com/criterion");
+  assert.equal(refresh?.href, "https://movie.douban.com/framebound");
   assert.doesNotMatch(find(".mark-feedback").textContent, /重试/);
   await click(refresh);
   await render(2);
