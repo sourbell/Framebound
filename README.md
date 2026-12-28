@@ -2,7 +2,7 @@
 
 一款在豆瓣电影里使用的个人观影记录扩展。沿着一排书脊找电影，把初看、重看和每次散场后的札记放在一起。
 
-[从源码安装](#从源码安装) · [在豆瓣打开帧藏（需先安装）](https://movie.douban.com/framebound)
+**[下载最新版 Framebound.zip](https://github.com/sourbell/Framebound/releases/latest/download/Framebound.zip)** · [安装指南](#安装指南) · [版本记录](https://github.com/sourbell/Framebound/releases) · [在豆瓣打开帧藏（需先安装）](https://movie.douban.com/framebound)
 
 ![Criterion 收藏图谱：从书架抽出第 147 号《花样年华》，查看观看次数和上次札记](docs/screenshots/shelf.png)
 
@@ -20,9 +20,30 @@
 
 同一部电影跨片单共用一份记录。用左右方向键切换影片，按 Enter 抽出碟盒，按 Esc 收回。目录可切换海报墙和列表，按年代、制片地区、类型、观看月份筛选；「给我惊喜」从当前片单的未看作品中抽取一部。
 
-## 从源码安装
+## 安装指南
 
-需要 Node.js 22.12 或更新版本、npm 和支持 Manifest V3 的桌面浏览器。
+使用支持 Manifest V3 的桌面浏览器。**只想用帧藏？选方式一**，不需要 Git、Node.js 或命令行。三种方式任选其一，最后都要在浏览器中加载文件夹。
+
+### 方式一：下载扩展 ZIP（推荐）
+
+1. [直接下载 Framebound.zip](https://github.com/sourbell/Framebound/releases/latest/download/Framebound.zip)，或在 [最新 Release](https://github.com/sourbell/Framebound/releases/latest) 的 **Assets** 下选择 `Framebound.zip`。不要选 GitHub 自动生成的 `Source code (zip)`。
+2. 解压到一个准备长期保留的文件夹，例如「文稿/Framebound」。打开这个文件夹，应当能直接看到 `manifest.json` 和 `index.html`。
+3. 按下方的[浏览器加载步骤](#在浏览器中加载)选择这个文件夹。安装后可以删除 ZIP，但请保留解压后的文件夹。
+
+### 方式二：下载源码自行构建（无需 Git）
+
+安装 [Node.js](https://nodejs.org/) 22.12 或更新版本及 npm。[下载主分支源码](https://github.com/sourbell/Framebound/archive/refs/heads/main.zip) 并解压，在包含 `package.json` 的目录打开终端，执行：
+
+```sh
+npm ci
+npm run build
+```
+
+按[浏览器加载步骤](#在浏览器中加载)选择生成的 `dist/client`，不要选择源码根目录或 `public`。
+
+### 方式三：通过 Git 安装（方便跟进更新）
+
+需要 Git、Node.js 22.12 或更新版本及 npm。主分支可能包含尚未发布的改动。
 
 ```sh
 git clone https://github.com/sourbell/Framebound.git
@@ -31,12 +52,30 @@ npm ci
 npm run build
 ```
 
-1. 打开浏览器的扩展管理页，开启开发者模式，选择「加载已解压的扩展程序」。
-2. 选择仓库里的 **`dist/client`** 目录。该目录的第一层应当能看到 `manifest.json`，不要选择源码根目录。
-3. 刷新豆瓣电影页，点击「豆品」旁的「帧藏 · Framebound」，或打开 [豆瓣电影 /framebound](https://movie.douban.com/framebound)。这个地址只有安装扩展后才会显示图谱。旧书签 `/criterion` 也会自动切换到新地址。
-4. 使用自己的豆瓣账号登录。在「同步豆瓣」里核对账号和「看过」「想看」数量，再确认导入。也可以不登录，直接记录。
+按以下步骤加载仓库里的 `dist/client`。
 
-**更新**：在原目录拉取新版，重新运行 `npm ci` 和 `npm run build`，在扩展管理页点「重新加载」并刷新豆瓣页面。请保留原目录，不要卸载重装。更换扩展 ID、浏览器配置或清空本地数据可能丢失仅保存在本机的记录。
+### 在浏览器中加载
+
+| 桌面浏览器 | 在地址栏输入 | 开启开发者模式后选择 |
+| --- | --- | --- |
+| [Chrome](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world?hl=zh-cn#load-unpacked) | `chrome://extensions/` | 加载已解压的扩展程序 |
+| [Microsoft Edge](https://learn.microsoft.com/zh-cn/microsoft-edge/extensions/getting-started/extension-sideloading) | `edge://extensions/` | 加载解压缩的扩展 |
+
+选择**直接包含 `manifest.json` 的文件夹**，不是 ZIP 文件。如果提示找不到清单，请确认是否多选了一层目录。
+
+刷新豆瓣电影页，点击「豆品」旁的「帧藏 · Framebound」，或打开 [豆瓣电影 /framebound](https://movie.douban.com/framebound)。只有安装扩展的浏览器才会显示图谱。旧书签 `/criterion` 也会自动切换到新地址。
+
+登录自己的豆瓣账号后，在「同步豆瓣」里核对账号和「看过」「想看」数量，再确认导入。也可以不登录，直接记录。
+
+### 更新时保留观影记录
+
+本地加载的扩展不会自动跟随 GitHub 更新。**请在原路径更新，不要先卸载扩展**。更换扩展 ID、浏览器配置或清空本地数据可能丢失只保存在本机的重看和札记。
+
+- **扩展 ZIP**：下载新版，把解压出的文件覆盖到原安装文件夹，避免多嵌套一层 `Framebound`。
+- **源码 ZIP**：用新版源码重新构建，将生成的 `dist/client` 内容放到原来加载的目录。
+- **Git**：在原仓库依次运行 `git pull --ff-only`、`npm ci`、`npm run build`。
+
+完成后，在扩展管理页找到「帧藏 · Framebound」，点「重新加载」，再刷新已打开的豆瓣页面。
 
 ## 数据与隐私
 
