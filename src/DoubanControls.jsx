@@ -2,6 +2,42 @@ import { useState } from "react";
 import { ArrowUpRight, X } from "@phosphor-icons/react";
 import { label } from "./collection.js";
 
+export function FirstSync({ task, open }) {
+  const { phase, status, watched, wishes, dismiss } = task;
+  const running = phase === "reading" || phase === "checking";
+  return (
+    <aside className="mark-feedback first-sync" aria-label="首次同步豆瓣">
+      <span role="status">
+        {phase === "checking"
+          ? "正在确认豆瓣账号…"
+          : phase === "reading"
+            ? status
+            : phase === "ready"
+              ? `已读取 ${watched.length} 条「看过」、${wishes.length} 条「想看」`
+              : phase === "guest"
+                ? "登录豆瓣后，可同步「看过」和「想看」。"
+                : task.error}
+      </span>
+      {running ? (
+        <button onClick={dismiss}>停止同步</button>
+      ) : (
+        <>
+          <button onClick={open}>
+            {phase === "ready"
+              ? "查看并导入"
+              : phase === "guest"
+                ? "登录与同步"
+                : "手动同步"}
+          </button>
+          <button aria-label="关闭首次同步提示" onClick={dismiss}>
+            <X size={18} />
+          </button>
+        </>
+      )}
+    </aside>
+  );
+}
+
 export function MarkToggle({ checked, onChange, hint }) {
   return (
     <label className="mark-toggle">

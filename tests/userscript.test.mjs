@@ -144,7 +144,7 @@ function tab(
           url: new URL(url, origin).href,
           status: 200,
           ok: true,
-          text: async () => reply(url),
+          text: async () => reply(url, options?.signal),
         };
       throw new Error("No network in userscript tests");
     },
@@ -254,7 +254,7 @@ test("the bundled personal library renders, persists a wish and follows another 
     assert.deepEqual(page.pageStorage, []);
     for (const [path, method] of page.requests) {
       assert.equal(method, "GET");
-      assert.match(path, /^\/subject\/\d+\/$/);
+      assert.match(path, /^\/(?:subject\/\d+\/)?$/);
     }
   }
 });
@@ -360,10 +360,10 @@ test("late injection blocks only the 404 countdown, not normal navigation", asyn
   assert.equal(navigate(), true, "do not keep intercepting future navigations");
 });
 
-test("the userscript previews both simulated lists before saving a confirmed import", async (t) => {
-  const values = new Map();
+function signedIn(path) {
   const profile =
     '<div id="db-global-nav"><div class="top-nav-info"><a href="/people/cinefan/">主页</a></div></div>';
+  if (path === "/") return profile;
   const row = (id, title) =>
     profile +
     '<div class="grid-view"><div class="item">' +
@@ -373,30 +373,42 @@ test("the userscript previews both simulated lists before saving a confirmed imp
     title +
     "</a></div>" +
     '<span class="date">2026-01-01</span></div></div>';
-  const { document, requests } = tab(t, "/framebound", {
-    values,
-    reply(path) {
-      if (path === "/") return profile;
-      if (path.startsWith("/people/cinefan/collect?"))
-        return row("1291557", "花样年华");
-      if (path.startsWith("/people/cinefan/wish?"))
-        return row("1295399", "七武士");
-      return "";
-    },
-  });
-  const button = async (selector) => {
-    await waitFor(t, () => assert.ok(document.querySelector(selector)));
-    return document.querySelector(selector);
-  };
-  (await button(".coverage .source")).click();
-  (await button("dialog .sync-box .outline")).click();
-  const confirm = await button("dialog .notice .primary");
+  if (path.startsWith("/people/cinefan/collect?"))
+    return row("1291557", "花样年华");
+  if (path.startsWith("/people/cinefan/wish?")) return row("1295399", "七武士");
+  return "";
+}
+
+async function readyTab(t, values, reply = signedIn, path = "/framebound") {
+  const page = tab(t, path, { values, reply });
+  // Wait for the real app's passive effects, not just the first DOM paint.
+  await waitFor(t, () => assert.ok(page.listeners.has(personal)));
+  await new Promise(setImmediate);
+  t.after(() =>
+    assert.ok(page.requests.every(([, method]) => method === "GET")),
+  );
+  return page;
+}
+
+const lists = (page) =>
+  page.requests
+    .map(([path]) => path.split("?")[0])
+    .filter((path) => path.startsWith("/people/"));
+const bannerButton = (page, name) =>
+  Array.from(page.document.querySelectorAll(".first-sync button")).find(
+    (button) => button.textContent.includes(name),
+  );
+
+async function confirmImport(t, { document }, values, previous) {
+  await waitFor(t, () =>
+    assert.ok(document.querySelector("dialog .notice .primary")),
+  );
+  assert.equal(values.get(personal), previous);
   assert.match(
     document.querySelector("dialog .notice").textContent,
     /「看过」1 条，匹配 1 条.*「想看」1 条，匹配 1 条/,
   );
-  assert.equal(values.has(personal), false);
-  confirm.click();
+  document.querySelector("dialog .notice .primary").click();
   await waitFor(t, () =>
     assert.equal(document.querySelector(".coverage strong").textContent, "1"),
   );
@@ -404,5 +416,142 @@ test("the userscript previews both simulated lists before saving a confirmed imp
   assert.equal(saved.account, "cinefan");
   assert.equal(saved.synced[0].id, "1291557");
   assert.equal(saved.syncedWishes[0].id, "1295399");
-  assert.ok(requests.every(([, method]) => method === "GET"));
+}
+
+for (const route of ["/framebound", "/criterion"]) {
+  test(
+    route +
+      ": first visit reads both lists once and waits for explicit confirmation",
+    async (t) => {
+      const values = new Map();
+      const page = await readyTab(t, values, signedIn, route);
+      await waitFor(t, () => assert.ok(bannerButton(page, "查看并导入")));
+      assert.ok(!page.document.querySelector("dialog"));
+      assert.equal(
+        page.document.querySelector(".coverage strong").textContent,
+        "0",
+      );
+      assert.deepEqual(lists(page), [
+        "/people/cinefan/collect",
+        "/people/cinefan/wish",
+      ]);
+      // Opening another tab before accepting must not restart a long sync.
+      assert.deepEqual(lists(await readyTab(t, values)), []);
+      const opener =
+        route === "/framebound"
+          ? bannerButton(page, "查看并导入")
+          : page.document.querySelector(".coverage .source");
+      opener.click();
+      await confirmImport(t, page, values);
+      assert.equal(lists(page).length, 2);
+    },
+  );
+}
+
+test("an existing personal library only reads lists on manual sync", async (t) => {
+  const library = JSON.stringify({
+    local: [],
+    wishes: [147],
+    synced: [],
+    syncedWishes: [],
+    bindings: {},
+  });
+  const values = new Map([[personal, library]]);
+  const page = await readyTab(t, values);
+  assert.ok(page.requests.every(([url]) => url.startsWith("/subject/")));
+  page.document.querySelector(".coverage .source").click();
+  await waitFor(t, () =>
+    assert.ok(page.document.querySelector("dialog .sync-box .outline")),
+  );
+  assert.deepEqual(lists(page), []);
+  page.document.querySelector("dialog .sync-box .outline").click();
+  await confirmImport(t, page, values, library);
 });
+
+test("signed-out visitors can still get a first preview after signing in", async (t) => {
+  const values = new Map();
+  const guest = await readyTab(
+    t,
+    values,
+    () => '<div id="db-global-nav"><a href="/login">登录</a></div>',
+  );
+  await waitFor(t, () => assert.ok(bannerButton(guest, "登录与同步")));
+  assert.deepEqual(
+    guest.requests.filter(([url]) => !url.startsWith("/subject/")),
+    [["/", "GET"]],
+  );
+  const page = await readyTab(t, values);
+  await waitFor(t, () => assert.ok(bannerButton(page, "查看并导入")));
+  assert.equal(values.has(personal), false);
+});
+
+test("an account change between preview and confirmation prevents import", async (t) => {
+  const values = new Map();
+  let account = "cinefan";
+  const page = await readyTab(t, values, (path) =>
+    signedIn(path).replace("cinefan", account),
+  );
+  await waitFor(t, () => assert.ok(bannerButton(page, "查看并导入")));
+  bannerButton(page, "查看并导入").click();
+  const { document } = page;
+  await waitFor(t, () =>
+    assert.ok(document.querySelector("dialog .notice .primary")),
+  );
+  assert.match(document.querySelector("dialog .notice").textContent, /cinefan/);
+  account = "different";
+  document.querySelector("dialog .notice .primary").click();
+  await waitFor(t, () =>
+    assert.match(
+      document.querySelector('dialog [role="alert"]')?.textContent,
+      /账号.*重新同步/,
+    ),
+  );
+  assert.equal(values.has(personal), false);
+  assert.equal(document.querySelector(".coverage strong").textContent, "0");
+});
+
+test("stopping the identity check suppresses this read as well as later retries", async (t) => {
+  const values = new Map();
+  const pending = Promise.withResolvers();
+  const page = await readyTab(t, values, (path) =>
+    path === "/" ? pending.promise : signedIn(path),
+  );
+  await waitFor(t, () => assert.ok(bannerButton(page, "停止同步")));
+  bannerButton(page, "停止同步").click();
+  pending.resolve(signedIn("/"));
+  await waitFor(t, () =>
+    assert.ok(!page.document.querySelector(".first-sync")),
+  );
+  const again = await readyTab(t, values);
+  assert.deepEqual(lists(page), []);
+  assert.ok(again.requests.every(([url]) => url.startsWith("/subject/")));
+  assert.equal(values.has(personal), false);
+});
+
+for (const outcome of ["stop", "failure"]) {
+  test(
+    outcome + ": interrupted first read is not retried on reopening",
+    async (t) => {
+      const values = new Map();
+      let pending;
+      const page = await readyTab(t, values, (path, signal) => {
+        if (!path.includes("/collect?")) return signedIn(path);
+        if (outcome === "failure") return "<h1>Invalid list</h1>";
+        pending = signal;
+        return new Promise((_, reject) =>
+          signal.addEventListener("abort", () => reject(signal.reason)),
+        );
+      });
+      if (outcome === "stop") {
+        await waitFor(t, () =>
+          assert.ok(pending && bannerButton(page, "停止同步")),
+        );
+        bannerButton(page, "停止同步").click();
+        await waitFor(t, () => assert.ok(pending.aborted));
+      } else await waitFor(t, () => assert.ok(bannerButton(page, "手动同步")));
+      assert.deepEqual(lists(page), ["/people/cinefan/collect"]);
+      assert.deepEqual(lists(await readyTab(t, values)), []);
+      assert.equal(values.has(personal), false);
+    },
+  );
+}

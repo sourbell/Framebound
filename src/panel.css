@@ -512,3 +512,10 @@ textarea + .mark-toggle {
   color: var(--red);
   min-height: 36px;
 }
+.first-sync {
+  border-left: 2px solid var(--red);
+  font-variant-numeric: tabular-nums;
+}
+.first-sync button {
+  white-space: nowrap;
+}

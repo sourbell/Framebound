@@ -34,7 +34,13 @@ import {
   setWish,
   writeTarget,
 } from "./doubanSync.js";
-import { MarkFeedback, MarkToggle, WishConfirm } from "./DoubanControls.jsx";
+import {
+  FirstSync,
+  MarkFeedback,
+  MarkToggle,
+  WishConfirm,
+} from "./DoubanControls.jsx";
+import { useFirstSync } from "./useFirstSync.js";
 
 import {
   bridge,
@@ -126,6 +132,7 @@ function Collection({ catalog }) {
   const [data, setData] = useState(() =>
     storage(profile, () => (profile === "demo" ? sample(catalog) : blank())),
   );
+  const firstSync = useFirstSync(data);
   const collection = useMemo(() => library(data, index), [data, index]);
   const works = index.films ?? catalog;
   const history = useMemo(
@@ -376,6 +383,8 @@ function Collection({ catalog }) {
     });
   }
   function open(view, entry) {
+    if (view === "data" && ["guest", "error"].includes(firstSync?.phase))
+      firstSync.dismiss();
     if (flash !== null) {
       clearTimeout(spin.current);
       setFlash(null);
@@ -830,6 +839,7 @@ function Collection({ catalog }) {
             ) : panel.view === "data" ? (
               <DataPanel
                 bridge={bridge}
+                firstSync={firstSync}
                 syncControl={
                   canMark && (
                     <MarkToggle
@@ -844,7 +854,17 @@ function Collection({ catalog }) {
                 catalog={index.films ?? catalog}
                 index={index}
                 collection={collection}
-                commit={(d) => changeProfile("personal", d)}
+                commit={(d, original) => {
+                  if (installed && original) {
+                    const latest = settings.getItem(key("personal"));
+                    if (
+                      (latest ?? JSON.stringify(blank())) !==
+                      JSON.stringify(original)
+                    )
+                      throw Error("片库已在其他页面更新，请重新核对后再导入。");
+                  }
+                  return changeProfile("personal", d);
+                }}
                 switchProfile={(mode) => changeProfile(mode)}
               />
             ) : panel.view === "wish" ? (
@@ -905,6 +925,9 @@ function Collection({ catalog }) {
           </Panel>
         )}
         {!panel && feedback}
+        {!panel && !feedback && firstSync && (
+          <FirstSync task={firstSync} open={() => open("data")} />
+        )}
       </main>
     </PlayerPreference>
   );

@@ -159,7 +159,20 @@ export function createDoubanClient(rpc) {
   }
 
   return Object.freeze({
-    currentUser: () => rpc("identity"),
+    async currentUser(signal) {
+      if (!signal) return rpc("identity");
+      signal.throwIfAborted();
+      const request = crypto.randomUUID();
+      const cancel = () => rpc("cancel", { request }).catch(() => {});
+      signal.addEventListener("abort", cancel, { once: true });
+      try {
+        const user = await rpc("identity", { request });
+        signal.throwIfAborted();
+        return user;
+      } finally {
+        signal.removeEventListener("abort", cancel);
+      }
+    },
     synopsis: (id) => rpc("synopsis", { id }),
     sync: (slug, onProgress, signal) =>
       exclusive(() => syncLists(slug, onProgress, signal, false)),

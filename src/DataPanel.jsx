@@ -20,6 +20,7 @@ import {
 } from "./collection.js";
 import { filterPoll } from "./polls.js";
 import { withDoubanLists } from "./doubanSync.js";
+import { readLists } from "./useFirstSync.js";
 import { Reconnect } from "./DoubanControls.jsx";
 import { external } from "./Film.jsx";
 import { snapshots } from "./catalogue.js";
@@ -33,16 +34,23 @@ export function DataPanel({
   index,
   commit,
   bridge,
+  firstSync,
   syncControl,
 }) {
-  const [status, setStatus] = useState("");
+  const [manualStatus, setStatus] = useState("");
   const poll = index.poll;
   const [error, setError] = useState("");
   const [disconnected, setDisconnected] = useState(false);
-  const [account, setAccount] = useState("");
-  const [checking, setChecking] = useState(!!bridge);
+  const [manualAccount, setAccount] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [checkingAccount, setChecking] = useState(!!bridge);
   const [checkAttempt, setCheckAttempt] = useState(0);
-  const [reading, setReading] = useState(false);
+  const [manualReading, setReading] = useState(false);
+  const active = !!firstSync;
+  const reading = firstSync?.phase === "reading" || manualReading;
+  const checking = active ? firstSync.phase === "checking" : checkingAccount;
+  const account = firstSync?.account || manualAccount;
+  const status = firstSync?.status || manualStatus;
   const [view, setView] = useState("home");
   const [picked, setPicked] = useState(null);
   const [query, setQuery] = useState("");
@@ -50,12 +58,19 @@ export function DataPanel({
   useEffect(() => {
     setLimit(50);
   }, [picked, query, view]);
-  const [pending, setPending] = useState(null);
+  const [manualPreview, setPending] = useState(null);
   const file = useRef();
   const source = useRef();
+  const verify = useRef();
+  useEffect(() => {
+    return () => {
+      verify.current?.abort();
+      verify.current = null;
+    };
+  }, [data, active]);
   useEffect(() => {
     let stale = false;
-    if (bridge)
+    if (bridge && !active)
       bridge
         .currentUser()
         .then((u) => {
@@ -74,13 +89,13 @@ export function DataPanel({
       stale = true;
       source.current?.abort();
     };
-  }, [bridge, checkAttempt]);
-  const preview = (rows, wishes) => {
+  }, [bridge, checkAttempt, active]);
+  const summarize = (rows, wishes) => {
     const next = wishes
       ? withDoubanLists(data, rows, wishes, account)
       : { ...data, synced: rows };
     const info = library(next, index);
-    setPending({
+    return {
       rows,
       wishes,
       wishMatches: info.matchedWishes.length,
@@ -88,9 +103,17 @@ export function DataPanel({
       parts: info.matched.filter((r) => r.memberKey).length,
       undated: rows.filter((row) => !row.date).length,
       count: info.history.size + (poll ? info.memberHistory.size : 0),
-    });
-    setStatus("");
+    };
   };
+  const pending =
+    firstSync?.phase === "ready" && !data.account && !data.syncedAt
+      ? summarize(firstSync.watched, firstSync.wishes)
+      : manualPreview;
+  function discard() {
+    firstSync?.dismiss();
+    setPending(null);
+    setError("");
+  }
   const sync = async () => {
     setReading(true);
     setError("");
@@ -98,24 +121,17 @@ export function DataPanel({
     source.current = new AbortController();
     try {
       if (!bridge.syncAll) throw Error("请重新加载帧藏扩展，并刷新当前页面。");
-      const { watched, wishes } = await bridge.syncAll(
+      const { watched, wishes } = await readLists(
+        bridge,
         account,
-        (p) =>
-          setStatus(
-            (p.list === "wish" ? "「想看」" : "「看过」") +
-              "第 " +
-              p.page +
-              (p.total ? " / " + p.total : "") +
-              " 页，已读 " +
-              p.count +
-              " 条",
-          ),
         source.current.signal,
+        setStatus,
       );
       source.current.signal.throwIfAborted();
       if (!watched.length && data.synced.length)
         throw Error("没有读到「看过」，保留了上一次的记录。");
-      preview(watched, wishes);
+      setPending(summarize(watched, wishes));
+      setStatus("");
     } catch (e) {
       setDisconnected(!source.current.signal.aborted && e.code === "reload");
       setError(
@@ -135,7 +151,8 @@ export function DataPanel({
     setError("");
     try {
       if (item.size > 5e6) throw Error("导入文件不能超过 5 MB。");
-      preview(importRows(await item.text()));
+      setPending(summarize(importRows(await item.text())));
+      setStatus("");
     } catch (e) {
       setError(e.message);
     }
@@ -337,6 +354,7 @@ export function DataPanel({
         )}
       {pending ? (
         <div className="notice">
+          {pending.wishes && <p>豆瓣账号　{account}</p>}
           <p>
             「看过」{pending.rows.length} 条，匹配 {pending.matches} 条
             {!poll && pending.parts
@@ -364,11 +382,25 @@ export function DataPanel({
             <p>确认将更新上次同步的列表。你的手动记录和札记会保留。</p>
           )}
           <div className="footer">
-            <button onClick={() => setPending(null)}>取消</button>
+            <button disabled={confirming} onClick={discard}>
+              取消
+            </button>
             <button
               className="primary"
-              onClick={() => {
+              disabled={confirming}
+              onClick={async () => {
                 try {
+                  if (firstSync?.phase === "ready") {
+                    setConfirming(true);
+                    const controller = new AbortController();
+                    verify.current = controller;
+                    const current = await bridge.currentUser(controller.signal);
+                    if (controller.signal.aborted) return;
+                    if (current !== account) {
+                      discard();
+                      throw Error("豆瓣账号已更换或退出，请重新同步。");
+                    }
+                  }
                   const next = pending.wishes
                     ? withDoubanLists(
                         data,
@@ -382,22 +414,31 @@ export function DataPanel({
                         account: account || "",
                         syncedAt: Date.now(),
                       };
-                  if (commit(next) === false) return;
-                  setPending(null);
+                  if (commit(next, data) === false) return;
+                  discard();
                   setStatus("已更新个人片库。");
                 } catch (e) {
-                  setError(e.message);
+                  if (e.name !== "AbortError") setError(e.message);
+                } finally {
+                  setConfirming(false);
                 }
               }}
             >
               <Check />
-              确认导入
+              {confirming ? "正在核对账号…" : "确认导入"}
             </button>
           </div>
         </div>
       ) : (
         <>
-          {checking ? (
+          {firstSync?.phase === "error" ? (
+            <div className="sync-box">
+              <p role="alert">{firstSync.error}</p>
+              <button className="outline" onClick={firstSync.dismiss}>
+                重新确认账号
+              </button>
+            </div>
+          ) : checking ? (
             <p role="status">正在确认豆瓣账号…</p>
           ) : bridge ? (
             <div className="sync-box">
@@ -413,7 +454,11 @@ export function DataPanel({
               ) : reading ? (
                 <button
                   className="outline"
-                  onClick={() => source.current?.abort()}
+                  onClick={() =>
+                    firstSync?.phase === "reading"
+                      ? firstSync.dismiss()
+                      : source.current?.abort()
+                  }
                 >
                   停止同步
                 </button>
@@ -439,6 +484,7 @@ export function DataPanel({
                   <button
                     className="outline"
                     onClick={() => {
+                      firstSync?.dismiss();
                       setError("");
                       setAccount("");
                       setChecking(true);
@@ -516,7 +562,11 @@ export function DataPanel({
         )}
         {snapshots.douban && (
           <p>
-            <a href={snapshots.doubanSource} className="underline" {...external}>
+            <a
+              href={snapshots.doubanSource}
+              className="underline"
+              {...external}
+            >
               豆瓣评分快照
             </a>{" "}
             收录于 {stamp(snapshots.douban)}，单片更新日期见详情。
