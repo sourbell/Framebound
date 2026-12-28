@@ -91,15 +91,19 @@ export function PulledCase({ film, slot, dismiss, returnMotion, open }) {
     const motion = moving.current.animate(flight(), {
       duration: 660,
       easing: "cubic-bezier(.34,.23,.2,1)",
+      // Hold the spine pose after reversing until unmount, but let CSS tilt the open cover.
+      fill: "backwards",
     });
     returnMotion.current = (finish) => {
-      if (motion.playbackRate < 0) return;
+      // The synchronized rate change is pending until the next animation frame.
+      if (box.classList.contains("returning")) return;
       const r = slot.getBoundingClientRect();
-      if (r.right <= 0 || r.left >= innerWidth) return finish();
+      if (motion.currentTime === 0 || r.right <= 0 || r.left >= innerWidth)
+        return finish();
       box.classList.add("returning");
       motion.effect.setKeyframes(flight());
       motion.onfinish = finish;
-      motion.playbackRate = -1.55;
+      motion.updatePlaybackRate(-1.55);
       motion.play();
     };
     return () => {

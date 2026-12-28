@@ -118,10 +118,9 @@ export function IntersectionPanel({
               </button>
             ))}
           </div>
-          <span className="intersection-note">
-            {(!poll || selection.includes("criterion")) && "含套内单片 · "}=
-            表示并列
-          </span>
+          {(!poll || selection.includes("criterion")) && (
+            <span className="intersection-note">含套内单片</span>
+          )}
         </div>
       ) : (
         <p>选择一份或多份片单，找出它们和当前片单共同收录的电影。</p>
@@ -131,8 +130,8 @@ export function IntersectionPanel({
 }
 
 // The main row already displays the current list's rank or Spine.
-export function CrossRanks({ film, locations, poll }) {
-  const current = sourceId(poll);
+export function CrossRanks({ film, locations, poll, showAll = false }) {
+  const current = showAll ? null : sourceId(poll);
   return (
     <small className="cross-ranks">
       {locations.map(({ source, row, target }) => {
@@ -151,10 +150,7 @@ export function CrossRanks({ film, locations, poll }) {
             title={sourceName(source) + " · " + rankLabel(row)}
           >
             {other.brand === "BFI" ? other.name.slice(0, -1) : other.brand}{" "}
-            <b>
-              {row.tied ? "=" : ""}
-              {row.rank}
-            </b>
+            <b>#{row.rank}</b>
           </span>
         );
       })}

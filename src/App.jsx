@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useRef, useMemo } from "react";
 import {
   ArrowUpRight,
+  FilmSlate,
   MagnifyingGlass,
   MoonStars,
   IconContext,
@@ -22,6 +23,8 @@ import { PulledCase } from "./Sleeve.jsx";
 import { FilmIndex } from "./Index.jsx";
 import { Timeline, Record, Panel } from "./Diary.jsx";
 import { Tonight } from "./Tonight.jsx";
+import { DirectorLink, DirectorRoom } from "./DirectorRoom.jsx";
+import { directorIndex } from "./directors.js";
 import { Journey } from "./Journey.jsx";
 import { PlayerPreference } from "./Player.jsx";
 import { FullSynopsis } from "./Synopsis.jsx";
@@ -56,7 +59,8 @@ const reduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function Wordmark() {
   // The userscript embeds the same PNG as a data URL in its favicon.
-  const icon = document.querySelector('link[rel="icon"]')?.href ?? "/art/icon.png";
+  const icon =
+    document.querySelector('link[rel="icon"]')?.href ?? "/art/icon.png";
   return (
     <strong className="wordmark">
       <span className="wordmark-icon">
@@ -125,6 +129,7 @@ function Collection({ catalog }) {
   });
   const poll = polls[source];
   const ccIndex = useMemo(() => indexCatalog(catalog), [catalog]);
+  const directors = useMemo(() => directorIndex(ccIndex), [ccIndex]);
   const index = useMemo(
     () => (poll ? pollIndex(poll, ccIndex) : ccIndex),
     [poll, ccIndex],
@@ -156,6 +161,13 @@ function Collection({ catalog }) {
     if (!installed || !tab) return;
     try {
       const saved = JSON.parse(tab.getItem(returnFilm));
+      if (saved?.room) {
+        const work =
+          directors.index.byNumber.get(saved.key) ??
+          directors.index.members.get(saved.key);
+        if (work && directors.byFilm.has(saved.key)) return { roomFilm: work };
+        return;
+      }
       if (saved?.source !== source) return;
       if (poll) return works.find((f) => filmKey(f) === saved.key);
       return index.byNumber.get(saved.key) ?? index.members.get(saved.key);
@@ -172,7 +184,7 @@ function Collection({ catalog }) {
     }
   }, []);
   const [selection, setSelection] = useState(() => {
-    if (resume) return { [source]: filmKey(resume) };
+    if (resume && !resume.roomFilm) return { [source]: filmKey(resume) };
     // Local preview links open a specific edition without writing to the diary.
     if (!installed) {
       const requested = Number(
@@ -190,9 +202,18 @@ function Collection({ catalog }) {
     : (index.members.get(selectedWork)?.parentSpine ?? selectedWork);
   const [shelfStep, setShelfStep] = useState(null);
   const [panel, setPanel] = useState(() =>
-    !poll && resume?.memberKey
-      ? { view: "film", memberKey: resume.memberKey }
-      : null,
+    resume?.roomFilm
+      ? { view: "film", roomFilm: resume.roomFilm }
+      : !poll && resume?.memberKey
+        ? { view: "film", memberKey: resume.memberKey }
+        : null,
+  );
+  const [room, setRoom] = useState(() =>
+    resume?.roomFilm ? { film: resume.roomFilm } : null,
+  );
+  const roomLibrary = useMemo(
+    () => room && library(data, directors.index),
+    [room, data, directors],
   );
   const [journey, setJourney] = useState(false);
   const [search, setSearch] = useState(false);
@@ -206,19 +227,21 @@ function Collection({ catalog }) {
   const film = index.byNumber.get(selected) ?? index.members.get(selected);
   const entries = history.get(selected) || [];
   const panelFilm =
+    panel?.roomFilm ??
     panel?.pollFilm ??
     (panel?.memberKey ? index.members.get(panel.memberKey) : film);
+  const activeLibrary = panel?.roomFilm ? roomLibrary : collection;
   const panelEntries =
     (panelFilm.memberKey
-      ? collection.memberHistory.get(panelFilm.memberKey)
-      : collection.history.get(panelFilm.spine)) || [];
+      ? activeLibrary.memberHistory.get(panelFilm.memberKey)
+      : activeLibrary.history.get(panelFilm.spine)) || [];
   const wishKey = filmKey(panelFilm);
-  const wished = pendingWishes.includes(wishKey);
+  const wished = activeLibrary.wishes.includes(wishKey);
   const canMark = !!(installed && bridge?.mark && profile === "personal");
   const syncEnabled = data.markDouban !== false;
   const subjectId = useMemo(
-    () => writeTarget(data, collection, panelFilm),
-    [data, collection, panelFilm],
+    () => writeTarget(data, activeLibrary, panelFilm),
+    [data, activeLibrary, panelFilm],
   );
   const [markStatus, setMarkStatus] = useState(null);
   const writing = useRef(false);
@@ -254,6 +277,7 @@ function Collection({ catalog }) {
     const keydown = (e) => {
       if (
         panel ||
+        room ||
         document.querySelector("[popover]:popover-open") ||
         e.metaKey ||
         e.ctrlKey ||
@@ -273,7 +297,7 @@ function Collection({ catalog }) {
     };
     document.addEventListener("keydown", keydown);
     return () => document.removeEventListener("keydown", keydown);
-  }, [panel, pulled, journey]);
+  }, [panel, pulled, journey, room]);
   function returnCase() {
     const focused = document.activeElement;
     const finish = () => {
@@ -330,6 +354,7 @@ function Collection({ catalog }) {
     );
   }
   function switchSource(next, target) {
+    setRoom(null);
     setPulled(null);
     if (target != null) {
       setSelection((previous) => ({ ...previous, [next]: target }));
@@ -382,6 +407,7 @@ function Collection({ catalog }) {
     setPanel({
       view,
       entry,
+      roomFilm: panel?.roomFilm,
       original: canMark && ["record", "wish"].includes(view) ? data : undefined,
       pollFilm:
         panel?.pollFilm ??
@@ -393,6 +419,15 @@ function Collection({ catalog }) {
       memberKey: entry?.memberKey ?? panel?.memberKey,
       from: panel?.view === "film" ? panel : null,
     });
+  }
+  function showDirector(target) {
+    setRoom({ film: target, origin: panel });
+    setPanel(null);
+  }
+  function directorLink(target) {
+    const people = directors.byFilm.get(filmKey(target));
+    if (!people?.length) return;
+    return <DirectorLink people={people} open={() => showDirector(target)} />;
   }
   function cancel() {
     if (panel?.parent) {
@@ -436,6 +471,7 @@ function Collection({ catalog }) {
   function markJob(interest, recordKey) {
     return {
       source,
+      room: !!panel?.roomFilm,
       account: data.account,
       id: subjectId,
       interest,
@@ -518,7 +554,9 @@ function Collection({ catalog }) {
       sendMark(markJob("wish"));
       return;
     }
-    const linked = collection.matchedWishes.find((r) => filmKey(r) === wishKey);
+    const linked = activeLibrary.matchedWishes.find(
+      (r) => filmKey(r) === wishKey,
+    );
     if (!commit(setWish(data, wishKey, !wished, linked?.id ?? subjectId)))
       return;
     if (panel?.view === "wish") cancel();
@@ -548,7 +586,9 @@ function Collection({ catalog }) {
     const first = firstWatch(panel.entry, panelEntries.length, remove);
     const local = data.local.filter((r) => r.key !== record.key);
     if (!remove) local.unshift(record);
-    const linked = collection.matchedWishes.find((r) => filmKey(r) === wishKey);
+    const linked = activeLibrary.matchedWishes.find(
+      (r) => filmKey(r) === wishKey,
+    );
     const next =
       first && wished
         ? setWish(data, wishKey, false, linked?.id ?? subjectId)
@@ -619,9 +659,9 @@ function Collection({ catalog }) {
       <MarkFeedback
         status={markStatus}
         rememberFilm={() => {
-          const { source, key } = markStatus.job;
+          const { source, key, room } = markStatus.job;
           try {
-            tab?.setItem(returnFilm, JSON.stringify({ source, key }));
+            tab?.setItem(returnFilm, JSON.stringify({ source, key, room }));
           } catch {
             // Still allow the user to refresh when tab storage is disabled.
           }
@@ -688,6 +728,16 @@ function Collection({ catalog }) {
               <MagnifyingGlass size={25} />
             </button>
             <button
+              className="room-trigger"
+              aria-label="导演放映室"
+              aria-haspopup="dialog"
+              title="导演放映室 · 查看四份片单收录的导演作品"
+              onClick={() => showDirector(film)}
+            >
+              <FilmSlate size={23} />
+              <span>导演放映室</span>
+            </button>
+            <button
               onClick={() => open("tonight")}
               className="tonight-trigger"
               aria-label="今晚看什么"
@@ -724,10 +774,11 @@ function Collection({ catalog }) {
           <div className={poll ? "stage poll-stage" : "stage"}>
             <Hero
               film={film}
+              directorLink={directorLink(film)}
               poll={poll}
               collection={collection}
               subject={subjectFor(film, collection.matched, data.bindings)}
-              readSynopsis={!panel && !browsing && !search}
+              readSynopsis={!panel && !room && !browsing && !search}
               entries={entries}
               wished={pendingWishes.includes(selected)}
               marking={markStatus?.busy}
@@ -760,7 +811,7 @@ function Collection({ catalog }) {
               selected={selected}
               onStep={setShelfStep}
               select={select}
-              keyboardEnabled={!panel && !browsing && !search}
+              keyboardEnabled={!panel && !room && !browsing && !search}
               pulled={!!pulled}
               pull={(n, slot) => {
                 if (slot === pulled) {
@@ -790,12 +841,21 @@ function Collection({ catalog }) {
             dismiss={dismissSearch}
           />
         </div>
+        {room && (
+          <DirectorRoom
+            directors={directors}
+            film={room.film}
+            collection={roomLibrary}
+            choose={(roomFilm) => setPanel({ view: "film", roomFilm })}
+            close={() => {
+              setPanel(room.origin ?? null);
+              setRoom(null);
+            }}
+          />
+        )}
         {panel && (
           <Panel
-            key={
-              panel.view +
-              (panel.pollFilm?.poll.id ?? panel.memberKey ?? selected)
-            }
+            key={panel.view + filmKey(panelFilm)}
             title={
               panel.view === "tonight"
                 ? "今晚看什么"
@@ -804,6 +864,7 @@ function Collection({ catalog }) {
                   : label(panelFilm)
             }
             source={source}
+            room={!!panel.roomFilm}
             locate={panel.view === "film" ? switchSource : undefined}
             close={cancel}
             parent={panel.parent && index.byNumber.get(panel.parent.spine)}
@@ -895,9 +956,12 @@ function Collection({ catalog }) {
               />
             ) : (
               <Timeline
-                index={index}
+                index={panel.roomFilm ? directors.index : index}
+                directorLink={
+                  panel.roomFilm ? undefined : directorLink(panelFilm)
+                }
                 entries={panelEntries}
-                collection={collection}
+                collection={activeLibrary}
                 programState={panel}
                 chooseMember={chooseMember}
                 currentKey={panel.entry?.key}

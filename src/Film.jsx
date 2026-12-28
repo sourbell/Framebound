@@ -122,7 +122,7 @@ export function Links({ film }) {
 }
 
 // Hero keys this subtree by spine: a late load never replaces a newer title.
-function Heading({ film }) {
+function Heading({ film, directorLink }) {
   const logo = titleLogo(film);
   const [ready, setReady] = useState(false);
   // Set the language before the image arrives. A slow or missing logo
@@ -198,7 +198,7 @@ function Heading({ film }) {
           </strong>
         )}
         <span className="byline">
-          <span title={film.director}>{film.director}</span>
+          <span title={film.director}>{directorLink ?? film.director}</span>
           {film.year && (
             <span>{film.poll?.yearLabel ?? film.poll?.year ?? film.year}</span>
           )}
@@ -210,6 +210,7 @@ function Heading({ film }) {
 
 export function Hero({
   film,
+  directorLink,
   poll,
   collection,
   subject,
@@ -274,7 +275,7 @@ export function Hero({
             "SPINE #" + pad(n)
           )}
         </div>
-        <Heading film={film} />
+        <Heading film={film} directorLink={directorLink} />
         {subject && (
           <Synopsis
             key={subject}

@@ -92,6 +92,7 @@ export function Panel({
   source,
   locate,
   parent,
+  room,
   dismiss: dismissPanel,
 }) {
   const ref = useRef();
@@ -130,7 +131,11 @@ export function Panel({
               (locate && !film.program ? " with-locations" : "")
             }
           >
-            {parent ? (
+            {room ? (
+              <button className="program-back" onClick={close}>
+                <ArrowLeft size={18} /> 返回导演放映室
+              </button>
+            ) : parent ? (
               <button className="program-back" onClick={close}>
                 <ArrowLeft size={18} /> 返回套装 · {label(parent)}
               </button>
@@ -191,6 +196,7 @@ function Cover({ art: { cover: url, local, kind = "发行封面" } }) {
 
 export function Timeline({
   index,
+  directorLink,
   entries,
   collection,
   programState,
@@ -218,12 +224,17 @@ export function Timeline({
       <p>
         {[
           film.zh && film.title,
-          film.director,
+          directorLink ?? film.director,
           !film.program &&
             (film.poll?.yearLabel ?? film.poll?.year ?? film.year),
         ]
           .filter(Boolean)
-          .join("　/　")}
+          .map((part, i) => (
+            <span key={i}>
+              {i > 0 && "　/　"}
+              {part}
+            </span>
+          ))}
       </p>
       {!film.program &&
       (!film.poll ||
@@ -244,7 +255,9 @@ export function Timeline({
               {snapshots.imdb && (
                 <span>
                   IMDb <strong>{info.imdb?.toFixed(1) ?? "—"}</strong>{" "}
-                  {info.imdb && <small>{stamp(info.imdbDate ?? snapshots.imdb)}</small>}
+                  {info.imdb && (
+                    <small>{stamp(info.imdbDate ?? snapshots.imdb)}</small>
+                  )}
                 </span>
               )}
               {snapshots.douban && (

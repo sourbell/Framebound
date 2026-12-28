@@ -724,7 +724,7 @@ header nav .tab {
   transition:
     transform 280ms cubic-bezier(0.19, 0.81, 0.24, 1),
     box-shadow 200ms,
-    opacity 160ms,
+    opacity var(--edge-fade, 160ms),
     filter 180ms;
 }
 .edge::before {
@@ -790,6 +790,10 @@ header nav .tab {
   box-shadow:
     0 0 0 1px var(--red),
     0 5px 12px #000b;
+}
+.spine.current:not(.pulled) .edge {
+  /* The shelf takes over from the moving case on the same frame. */
+  --edge-fade: 0s;
 }
 .spine:is(.current, .peek) .edge {
   filter: none;

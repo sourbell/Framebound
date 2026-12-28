@@ -54,7 +54,14 @@ test("the installable script and update metadata describe the same scoped releas
 function tab(
   t,
   path,
-  { values = new Map(), child = false, extra = "", reply, browserNav } = {},
+  {
+    values = new Map(),
+    child = false,
+    extra = "",
+    reply,
+    browserNav,
+    reducedMotion = true,
+  } = {},
 ) {
   const { document, window } = parseHTML(
     '<html><head></head><body><nav id="db-global-nav"><div class="global-nav-items">' +
@@ -129,7 +136,7 @@ function tab(
       return timer;
     },
     clearTimeout,
-    matchMedia: () => ({ matches: true }),
+    matchMedia: () => ({ matches: reducedMotion }),
     getComputedStyle: () => ({ fontSize: "36px" }),
     ResizeObserver: class {
       observe() {}
@@ -270,6 +277,59 @@ test("the bundled personal library renders, persists a wish and follows another 
   }
 });
 
+test("Esc requests one synchronized reversal and holds the shelf pose until unmount", async (t) => {
+  const { document, listeners } = tab(t, "/framebound", {
+    reducedMotion: false,
+  });
+  await waitFor(t, () => assert.ok(listeners.has(personal)));
+  const slot = document.querySelector(".rail .current");
+  slot.getBoundingClientRect = () => ({
+    x: 500,
+    y: 400,
+    width: 16,
+    height: 120,
+    left: 500,
+    right: 516,
+  });
+  const motion = {
+    playbackRate: 1,
+    // The compositor acknowledges the new rate asynchronously.
+    updatePlaybackRate: t.mock.fn(),
+    effect: { setKeyframes() {} },
+    play: t.mock.fn(),
+    cancel() {},
+  };
+  let timing;
+  const create = document.createElement.bind(document);
+  t.mock.method(document, "createElement", (...args) => {
+    const el = create(...args);
+    el.animate = (_, options) => {
+      timing = options;
+      return motion;
+    };
+    return el;
+  });
+  slot.click();
+  await waitFor(t, () => assert.ok(timing));
+  // Linkedom doesn't implement the browser's :popover-open state.
+  const query = document.querySelector.bind(document);
+  t.mock.method(document, "querySelector", (selector) =>
+    selector === "[popover]:popover-open" ? null : query(selector),
+  );
+  for (let i = 0; i < 2; i++) {
+    const esc = new document.defaultView.Event("keydown", { bubbles: true });
+    slot.dispatchEvent(Object.assign(esc, { key: "Escape" }));
+  }
+  assert.equal(motion.updatePlaybackRate.mock.callCount(), 1);
+  assert.ok(motion.updatePlaybackRate.mock.calls[0].arguments[0] < 0);
+  assert.equal(motion.playbackRate, 1);
+  assert.equal(motion.play.mock.callCount(), 1);
+  // Only the start of the timeline should persist: the end belongs to CSS hover.
+  assert.equal(timing.fill, "backwards");
+  motion.onfinish();
+  await waitFor(t, () => assert.ok(!document.querySelector(".edition")));
+});
+
 test("全部片目 switches between list and wall without leaving Framebound", async (t) => {
   const values = new Map();
   const key = "afterimage.v1.catalogLayout";
@@ -355,7 +415,10 @@ test("片单交集 keeps ranks and watch filters across layouts, collapse and re
   click(".intersection-all");
   await waitFor(t, () => assert.equal(checked(), 3));
   assert.match(find(".intersection-count").textContent, /69\s*部/);
-  assert.match(find(love + " .cross-ranks").textContent, /5.*9.*17/);
+  assert.deepEqual(
+    Array.from(find(love + " .cross-ranks").children, (el) => el.textContent),
+    ["影评人 #5", "导演 #9", "TSPDT #17"],
+  );
   click(".intersection-trigger");
   await waitFor(t, () =>
     assert.ok(find('.intersection-trigger[aria-expanded="false"]')),
@@ -382,6 +445,111 @@ test("片单交集 keeps ranks and watch filters across layouts, collapse and re
     "未看",
   );
   assert.equal(values.get(personal), library);
+  assert.deepEqual(navigation, []);
+});
+
+test("导演放映室 merges cross-list viewings without moving the CC shelf or losing its filter", async (t) => {
+  const library = JSON.stringify({
+    local: [
+      { spine: 147, key: "first", date: "2022-04-09" },
+      { spine: 147, key: "again", date: "2024-03-15" },
+    ],
+    synced: [{ id: "1292679", title: "春光乍泄", date: "2023-05-07" }],
+    wishes: [453],
+    bindings: {},
+  });
+  const values = new Map([[personal, library]]);
+  const { document, navigation } = await readyTab(t, values);
+  const find = (selector) => document.querySelector(selector);
+  const works = () => Array.from(document.querySelectorAll("button.room-work"));
+  const filter = (name) => find(`.room-filter button[data-state="${name}"]`);
+  const shelf = () => find(".rail .current").getAttribute("aria-label");
+  assert.match(shelf(), /#0147 花样年华/);
+  find(".byline .director-link").click();
+  await waitFor(t, () =>
+    assert.match(
+      find("dialog.director-room .room-name")?.textContent,
+      /王家卫/,
+    ),
+  );
+  assert.equal(works().length, 4);
+  assert.ok(find('button.room-work[data-key="147"]'));
+  filter("已看").click();
+  await waitFor(t, () => assert.equal(works().length, 2));
+  assert.ok(find('button.room-work[data-key="147"]'));
+  works()
+    .find((work) => work.textContent.includes("春光乍泄"))
+    .click();
+  await waitFor(t, () =>
+    assert.match(
+      find('dialog.wide[aria-label="春光乍泄"] .journal-head')?.textContent,
+      /看过 1 次/,
+    ),
+  );
+  assert.match(find("dialog.wide .timeline").textContent, /2023\.05\.07.*豆瓣/);
+  find("dialog.wide .close").click();
+  await waitFor(t, () => assert.ok(!find("dialog.wide")));
+  assert.equal(filter("已看").getAttribute("aria-pressed"), "true");
+  assert.equal(works().length, 2);
+  filter("想看").click();
+  await waitFor(t, () => assert.equal(works().length, 1));
+  assert.equal(works()[0].dataset.key, "453");
+  filter("未看").click();
+  await waitFor(t, () => assert.equal(works().length, 2));
+  assert.ok(!find('button.room-work[data-key="147"]'));
+  filter("全部").click();
+  await waitFor(t, () => assert.equal(works().length, 4));
+  find("dialog.director-room .room-close").click();
+  await waitFor(t, () => assert.ok(!find("dialog")));
+  assert.match(shelf(), /#0147 花样年华/);
+  assert.equal(values.get(personal), library);
+  assert.deepEqual(navigation, []);
+});
+
+test("导演放映室 uses # for all four labels and keeps ties in the tooltip", async (t) => {
+  const library = JSON.stringify({
+    local: [{ spine: 1134, key: "bull", date: "2024-04-15" }],
+    synced: [],
+    wishes: [],
+    bindings: {},
+  });
+  const { document } = await readyTab(t, new Map([[personal, library]]));
+  document.querySelector(".byline .director-link").click();
+  const ranks = () =>
+    document.querySelector('.room-work[data-key="1134"] .cross-ranks');
+  await waitFor(t, () => assert.ok(ranks()));
+  assert.deepEqual(
+    Array.from(ranks().children, (el) => el.textContent),
+    ["CC #1134", "影评人 #129", "导演 #22", "TSPDT #35"],
+  );
+  assert.match(ranks().children[1].title, /并列第 129 名/);
+  assert.match(ranks().children[2].title, /并列第 22 名/);
+  assert.doesNotMatch(ranks().children[3].title, /并列/);
+});
+
+test("导演放映室 switches directors from the toolbar without changing the underlying film", async (t) => {
+  const { document, navigation } = await readyTab(t, new Map());
+  const find = (selector) => document.querySelector(selector);
+  const shelf = () => find(".rail .current").getAttribute("aria-label");
+  const original = shelf();
+  find('.tools [aria-label="导演放映室"]').click();
+  await waitFor(t, () => assert.ok(find(".room-switch")));
+  find(".room-switch").click();
+  await waitFor(t, () => assert.ok(find(".room-search input")));
+  const search = find(".room-search input");
+  search.value = "黑泽明";
+  search.dispatchEvent(
+    new document.defaultView.Event("input", { bubbles: true }),
+  );
+  await waitFor(t, () =>
+    assert.match(find(".room-choice")?.textContent, /黑泽明/),
+  );
+  find(".room-choice").click();
+  await waitFor(t, () =>
+    assert.match(find(".room-name")?.textContent, /黑泽明/),
+  );
+  assert.ok(find('button.room-work[data-key="2"]'));
+  assert.equal(shelf(), original);
   assert.deepEqual(navigation, []);
 });
 
