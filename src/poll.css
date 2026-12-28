@@ -96,7 +96,7 @@
 .poll-stage .rail-port {
   padding-inline: 1px;
 }
-.poll-stage .rail .spine {
+.poll-stage .rail .slip-slot {
   max-width: calc(var(--frame) * 0.057);
 }
 .poll-stage .rail {
@@ -351,7 +351,7 @@
   .poll-stage .range-choose {
     min-width: 7em;
   }
-  .poll-stage .rail .spine {
+  .poll-stage .rail .slip-slot {
     max-width: none;
   }
 

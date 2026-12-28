@@ -1,4 +1,4 @@
-import { day, filmKey, group, label, rangeLabel } from "./collection.js";
+import { day, filmKey, label, recentFirst } from "./collection.js";
 
 // A joint credit on a box does not tell us which director made each film.
 function singleDirector(name) {
@@ -13,14 +13,48 @@ function addTo(groups, name, key) {
   groups.get(name).add(key);
 }
 
-export function lastFilms(catalog, index, collection, today = day()) {
-  if (index.poll || !collection.records.length) return [];
-  const watched = new Set(collection.records.map(filmKey));
+// Use the ranking's own credits: a CC match may carry the Chinese name
+// while the same director's non-CC work only has the original credit.
+function rankedGroups(index, consider) {
+  const directors = new Map();
+  const names = new Map();
+  const tops =
+    index.poll.brand === "BFI" ? [10, 25, 50, 100] : [10, 50, 100, 250];
+  const milestones = new Map(tops.map((n) => [n, new Set()]));
+  for (const film of index.films) {
+    const { rank, director } = film.poll;
+    const key = filmKey(film);
+    if (director && !/^various\b/i.test(director)) {
+      addTo(directors, director, key);
+      // Do not attribute a joint credit to an individual member of the team.
+      if (
+        singleDirector(director) &&
+        singleDirector(film.director) &&
+        /\p{Script=Han}/u.test(film.director)
+      )
+        names.set(director, film.director);
+    }
+    // Use published ranks, not array offsets: ties can cross a Top cutoff.
+    for (const [limit, keys] of milestones) if (rank <= limit) keys.add(key);
+  }
+  for (const [director, keys] of directors)
+    consider(keys, {
+      kind: "director",
+      label: names.get(director) ?? director,
+    });
+  for (const [limit, keys] of milestones)
+    consider(keys, { kind: "milestone", label: "Top " + limit, limit });
+}
+
+function criterionGroups(catalog, index, history, boxEntries, consider) {
   const sets = new Map(),
-    directors = new Map(),
-    ranges = new Map();
-  const groups = [];
-  const work = (key) => index.byNumber.get(key) ?? index.members.get(key);
+    directors = new Map();
+  function addDirector(film) {
+    const name = singleDirector(
+      film.director ?? index.byNumber.get(film.parentSpine)?.director,
+    );
+    if (name) addTo(directors, name, filmKey(film));
+  }
 
   for (const edition of catalog) {
     const { spine, program } = edition;
@@ -29,52 +63,63 @@ export function lastFilms(catalog, index, collection, today = day()) {
       sets.set(edition, keys);
       // A whole-set mark rules out suggestions, but must never manufacture
       // individual viewing dates or affect the shelf's Spine coverage.
-      if (collection.history.has(spine))
-        for (const key of keys) watched.add(key);
-      for (const key of keys) addTo(ranges, group(spine), key);
+      const boxEntry = history.get(spine)?.[0];
+      for (const key of keys) {
+        const prior = boxEntries.get(key);
+        if (boxEntry && (!prior || recentFirst(boxEntry, prior) < 0))
+          boxEntries.set(key, boxEntry);
+        // Interleave unnumbered films with other releases in shelf order.
+        const member = index.members.get(key);
+        if (member) addDirector(member);
+      }
     } else if (edition.kind !== "set") {
-      addTo(ranges, group(spine), spine);
+      addDirector(edition);
     }
   }
-  for (const film of [...catalog, ...index.members.values()]) {
-    if (film.program || film.kind === "set") continue;
-    const name = singleDirector(
-      film.director ?? index.byNumber.get(film.parentSpine)?.director,
-    );
-    if (name) addTo(directors, name, filmKey(film));
-  }
-
-  function consider(keys, info) {
-    const total = keys.size;
-    const missing = [...keys].filter((key) => !watched.has(key));
-    const count = total - missing.length;
-    if (!missing.length || count * 2 <= total) return;
-    // Unreleased works still count towards a group's full programme.
-    const remaining = [];
-    for (const key of missing) {
-      const film = work(key);
-      if (!film) return;
-      const spine = film.spine ?? film.parentSpine;
-      const upcoming =
-        film.releaseDate > today ||
-        index.byNumber.get(spine)?.releaseDate > today;
-      remaining.push({ film, spine, upcoming });
-    }
-    groups.push({ ...info, total, watched: count, remaining });
-  }
-
   for (const [box, keys] of sets) {
     consider(keys, { kind: "set", label: label(box), spine: box.spine });
   }
   for (const [name, keys] of directors)
     consider(keys, { kind: "director", label: name });
-  for (const [range, keys] of ranges)
-    consider(keys, {
-      kind: "range",
-      label: rangeLabel(range, catalog.at(-1).spine),
-    });
+}
 
-  // Stable ties preserve the catalogue order (sets, directors, then ranges).
+export function lastFilms(catalog, index, collection, today = day()) {
+  if (!collection.records.length) return [];
+  const history = new Map([...collection.history, ...collection.memberHistory]);
+  const boxEntries = new Map();
+  const groups = [];
+  const work = (key) => index.byNumber.get(key) ?? index.members.get(key);
+  function consider(keys, info) {
+    const total = keys.size;
+    let watched = 0;
+    for (const key of keys)
+      if (history.has(key) || boxEntries.has(key)) watched++;
+    if (watched === total || watched * 2 <= total) return;
+    // Unreleased works still count towards a group's full programme.
+    const items = [];
+    for (const key of keys) {
+      const film = work(key);
+      if (!film) return;
+      const spine = film.spine ?? film.parentSpine;
+      const upcoming =
+        !index.poll &&
+        (film.releaseDate > today ||
+          index.byNumber.get(spine)?.releaseDate > today);
+      const entry = history.get(key)?.[0];
+      const boxEntry = boxEntries.get(key);
+      const item = { film, spine, upcoming, seen: !!(entry || boxEntry) };
+      if (entry) item.entry = entry;
+      else if (boxEntry) item.boxEntry = boxEntry;
+      items.push(item);
+    }
+    const remaining = items.filter((item) => !item.seen);
+    groups.push({ ...info, total, watched, items, remaining });
+  }
+
+  if (index.poll) rankedGroups(index, consider);
+  else criterionGroups(catalog, index, history, boxEntries, consider);
+
+  // Stable ties preserve the catalogue order within each list.
   return groups.sort(
     (a, b) =>
       b.watched * a.total - a.watched * b.total ||

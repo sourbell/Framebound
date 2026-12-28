@@ -100,6 +100,13 @@
 .last-heading span {
   flex: none;
 }
+.last-empty {
+  padding: 18px 0;
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--dim);
+  white-space: normal;
+}
 .last-menu button {
   --cover-height: 54px;
   display: grid;
@@ -119,16 +126,49 @@
   transform: rotate(180deg);
   color: var(--slip);
 }
-.last-remaining {
-  padding-left: 18px;
+.last-program {
+  padding-left: 14px;
   border-left: 1px solid #e6bf7766;
-  margin: 0 0 14px 5px;
+  margin: 0 0 12px 5px;
 }
 .last-menu .last-film {
   --cover-height: 44px;
-  grid-template-columns: 36px minmax(0, 1fr) auto;
+  grid-template-columns: 36px minmax(0, 1fr) auto 15px;
   font-size: 14px;
   padding-block: 9px;
+}
+.last-film[data-seen="false"] .row-cover {
+  filter: grayscale(1);
+}
+.last-status {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--dim);
+}
+.last-status > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.last-status svg {
+  color: var(--red);
+}
+.last-status .slip-paper {
+  width: 8px;
+  height: 13px;
+}
+.last-film[data-seen="false"] .last-status > span {
+  color: var(--slip);
+}
+.last-status small {
+  font-size: inherit;
+}
+.last-film > svg {
+  color: var(--muted);
 }
 .last-progress {
   display: grid;
@@ -169,6 +209,11 @@
   white-space: nowrap;
   margin-right: 7px;
   color: var(--muted);
+}
+.last-copy strong .last-ties {
+  display: inline;
+  margin: 0 0 0 6px;
+  color: var(--slip);
 }
 .last-copy > small {
   font-size: 13px;
@@ -226,6 +271,16 @@
   }
   .last-menu button {
     gap: 8px;
+  }
+  .last-program {
+    margin-left: 0;
+    padding-left: 8px;
+  }
+  .last-menu .last-film {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+  }
+  .last-film > svg {
+    display: none;
   }
   .last-heading strong {
     font-size: 14px;

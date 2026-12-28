@@ -791,9 +791,13 @@ function Collection({ catalog }) {
               key={source + profile}
               catalog={works}
               slips={slips}
-              openMember={(member) => {
-                setShelfStep({ key: filmKey(member), range: true });
-                choose(member);
+              openPlanFilm={({ film, entry, boxEntry }) => {
+                // A whole-box mark belongs to the set, not its individual films.
+                const target = boxEntry
+                  ? index.byNumber.get(boxEntry.spine)
+                  : film;
+                setShelfStep({ key: filmKey(target), range: true });
+                choose(target, entry ?? boxEntry);
               }}
               history={history}
               selected={selected}

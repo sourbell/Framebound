@@ -354,7 +354,7 @@ export function Hero({
 export function Atlas({
   catalog,
   slips,
-  openMember,
+  openPlanFilm,
   history,
   selected,
   onStep,
@@ -428,15 +428,15 @@ export function Atlas({
     for (const group of slips) {
       for (const item of group.remaining) {
         if (item.upcoming) continue;
-        const { spine } = item;
-        if (!slots.has(spine)) slots.set(spine, { items: [], groups: [] });
-        const slot = slots.get(spine);
+        const key = item.film.poll ? filmKey(item.film) : item.spine;
+        if (!slots.has(key)) slots.set(key, { items: [], groups: [] });
+        const slot = slots.get(key);
         if (!slot.items.some((s) => filmKey(s.film) === filmKey(item.film)))
           slot.items.push(item);
         if (!slot.groups.includes(group)) {
           // A box may also be part of a director's run. Show the box's
           // fraction on its own spine, without reordering the plan menu.
-          if (group.kind === "set" && group.spine === spine)
+          if (group.kind === "set" && group.spine === key)
             slot.groups.unshift(group);
           else slot.groups.push(group);
         }
@@ -444,14 +444,20 @@ export function Atlas({
     }
     return slots;
   }, [slips]);
-  const hints = bySlot.get(preview.spine);
+  const hints = bySlot.get(filmKey(preview));
   const previewTitle = label(
     hints?.items.length === 1 ? hints.items[0].film : preview,
   );
-  function pickSlip({ film, spine }) {
+  function openPlanItem(item) {
     settle();
     setHover(null);
-    if (film.memberKey) return openMember(film);
+    openPlanFilm(item);
+  }
+  function pickSlip(item) {
+    const { film, spine } = item;
+    if (film.poll || film.memberKey) return openPlanItem(item);
+    settle();
+    setHover(null);
     if (selected === spine && flash == null) {
       const slot = rail.current.querySelector(".current");
       slot.focus({ preventScroll: true });
@@ -570,7 +576,7 @@ export function Atlas({
       <section
         className="atlas"
         aria-label="我的覆盖"
-        data-slips={slips.length || undefined}
+        data-slips={slips.length || (ranked ? "empty" : undefined)}
       >
         <div className="coverage-bar">
           <div className="coverage">
@@ -604,12 +610,12 @@ export function Atlas({
           <div className="legend">
             <span>已看</span>
             <span>未看</span>
-            {slips.length > 0 && (
+            {(ranked || slips.length > 0) && (
               <LastFilmMenu
                 ref={progressMenu}
                 catalog={catalog}
                 groups={slips}
-                pick={pickSlip}
+                pick={openPlanItem}
               />
             )}
           </div>
@@ -764,7 +770,6 @@ export function Atlas({
                     ) : null}
                   </button>
                 );
-                if (ranked) return slot;
                 return (
                   <div className="slip-slot" key={n}>
                     {slot}

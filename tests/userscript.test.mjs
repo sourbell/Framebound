@@ -64,6 +64,7 @@ function tab(
   );
   document.fonts = { ready: Promise.resolve() };
   window.HTMLElement.prototype.hidePopover ??= () => {};
+  window.HTMLElement.prototype.scrollIntoView ??= () => {};
   window.HTMLElement.prototype.showModal ??= () => {};
   window.HTMLElement.prototype.close ??= () => {};
   document.readyState = "loading";
@@ -110,6 +111,8 @@ function tab(
     HTMLElement: window.HTMLElement,
     HTMLIFrameElement: window.HTMLIFrameElement,
     requestAnimationFrame: (callback) => queueMicrotask(() => callback(0)),
+    innerWidth: 1200,
+    innerHeight: 850,
     scrollTo: (...args) => scrolls.push(args),
     addEventListener: window.addEventListener,
     removeEventListener: window.removeEventListener,
@@ -220,7 +223,9 @@ test("the bundled personal library renders, persists a wish and follows another 
   );
   assert.equal(document.title, manifest.name);
   const mark = document.querySelector("header .wordmark img");
-  const icon = await readFile(new URL("../public/art/icon.png", import.meta.url));
+  const icon = await readFile(
+    new URL("../public/art/icon.png", import.meta.url),
+  );
   assert.equal(mark?.getAttribute("alt"), "");
   assert.equal(mark.src, document.querySelector("link[rel=icon]").href);
   assert.equal(mark.src, "data:image/png;base64," + icon.toString("base64"));
@@ -452,6 +457,104 @@ for (const route of ["/framebound", "/criterion"]) {
     },
   );
 }
+
+test("补完计划 opens the complete trilogy and links to either a viewing or an unseen film", async (t) => {
+  const library = JSON.stringify({
+    local: [
+      { spine: 857, date: "2023-01-14", key: "sunrise" },
+      { spine: 858, date: "2023-02-25", key: "sunset" },
+      { spine: 857, date: "2024-03-23", key: "rewatch" },
+    ],
+    synced: [],
+    wishes: [],
+    bindings: {},
+  });
+  const values = new Map([[personal, library]]);
+  for (const seen of [true, false]) {
+    const { document } = await readyTab(t, values);
+    // Linkedom lacks native popovers. Deliver the toggle the browser generates.
+    const menu = document.querySelector('[popover][aria-label="补完计划"]');
+    const event = new document.defaultView.Event("toggle");
+    menu.dispatchEvent(Object.assign(event, { newState: "open" }));
+    const group = () =>
+      Array.from(menu.querySelectorAll("button")).find((b) =>
+        b.textContent.includes("爱在三部曲"),
+      );
+    await waitFor(t, () => assert.ok(group()));
+    group().click();
+    await waitFor(t, () =>
+      assert.equal(group().getAttribute("aria-expanded"), "true"),
+    );
+    const rows = menu.querySelectorAll(
+      '[aria-label="爱在三部曲 · 全部片目"] button',
+    );
+    assert.equal(rows.length, 3);
+    assert.match(rows[0].textContent, /爱在黎明破晓前.*已看.*2024\.03\.23/);
+    assert.match(rows[1].textContent, /爱在日落黄昏时.*已看.*2023\.02\.25/);
+    assert.match(rows[2].textContent, /爱在午夜希腊时.*未看/);
+    rows[seen ? 0 : 2].click();
+    await waitFor(t, () =>
+      assert.ok(document.querySelector("dialog .journal-head")),
+    );
+    const dialog = document.querySelector("dialog");
+    assert.equal(
+      dialog.getAttribute("aria-label"),
+      seen ? "爱在黎明破晓前" : "爱在午夜希腊时",
+    );
+    assert.match(dialog.textContent, seen ? /看过 2 次/ : /还没看过/);
+    if (seen)
+      assert.match(
+        dialog.querySelector('.timeline [aria-current="true"]').textContent,
+        /2024\.03\.23/,
+      );
+    assert.equal(values.get(personal), library);
+  }
+});
+
+test("BFI plans show ties and open a non-CC title from its own ranked slot", async (t) => {
+  const library = JSON.stringify({
+    local: [1104, 217, 484, 140, 1084, 701].map((spine) => ({
+      spine,
+      key: "seen" + spine,
+      date: "2023-04-20",
+    })),
+    synced: [],
+    wishes: [],
+    bindings: {},
+  });
+  const values = new Map([
+    [personal, library],
+    ["afterimage.v1.catalogueSource", JSON.stringify("bfi-2022-directors")],
+  ]);
+  const { document } = await readyTab(t, values);
+  const menu = document.querySelector('[popover][aria-label="补完计划"]');
+  const event = new document.defaultView.Event("toggle");
+  menu.dispatchEvent(Object.assign(event, { newState: "open" }));
+  await waitFor(t, () => assert.ok(menu.querySelector(".last-group > button")));
+  const group = menu.querySelector(".last-group > button");
+  assert.match(group.textContent, /Top 10.*含并列.*6\s*\/\s*11/);
+  group.click();
+  await waitFor(t, () =>
+    assert.equal(menu.querySelectorAll(".last-film").length, 11),
+  );
+  const rows = menu.querySelectorAll(".last-film");
+  assert.match(rows[6].textContent, /迷魂记.*并列第 6 名.*未看/);
+  assert.match(rows[10].textContent, /花样年华.*并列第 9 名/);
+  assert.doesNotMatch(menu.textContent, /套内|#undefined/);
+  assert.equal(document.querySelectorAll(".rail .slip-tab").length, 5);
+  rows[6].click();
+  await waitFor(t, () =>
+    assert.equal(
+      document.querySelector("dialog")?.getAttribute("aria-label"),
+      "迷魂记",
+    ),
+  );
+  assert.match(
+    document.querySelector(".rail .current").getAttribute("aria-label"),
+    /并列第 6 名 迷魂记/,
+  );
+  assert.equal(values.get(personal), library);
+});
 
 test("an existing personal library only reads lists on manual sync", async (t) => {
   const library = JSON.stringify({

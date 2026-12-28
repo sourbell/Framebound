@@ -29,6 +29,7 @@ import { subjectFor } from "../src/synopsis.js";
 import { writeTarget } from "../src/doubanSync.js";
 import { playerLinks } from "../src/players.js";
 import { polls, pollIndex, filterPoll, filmLocations } from "../src/polls.js";
+import { lastFilms } from "../src/lastFilm.js";
 
 const cc = indexCatalog(catalog);
 const critics = polls["bfi-2022-critics"];
@@ -202,6 +203,98 @@ test("TSPDT shares the original diary keys, not ranking positions or instalments
   assert.equal(playerLinks(at(1000))[0].player, "EplayerX");
 });
 
+test("completion plans share a diary, not director totals or ranks, across all three polls", () => {
+  const happy = byTitle("Happy Together");
+  const data = {
+    ...blank(),
+    synced: [row(love), row(byTitle("CHUNGKING EXPRESS"))],
+    local: [{ ...filmRef(love), key: "rewatch", date: "2025-02-03" }],
+    wishes: [filmKey(happy)],
+  };
+  const plans = (index) => lastFilms(catalog, index, library(data, index));
+  const criticsPlans = plans(poll);
+  assert.equal(criticsPlans.length, 1);
+  const [group] = criticsPlans;
+  assert.equal(group.kind, "director");
+  assert.equal(group.watched, 2);
+  assert.deepEqual(
+    group.items.map(({ film, seen }) => [film.poll.rank, seen]),
+    [
+      [5, true],
+      [88, true],
+      [225, false],
+    ],
+  );
+  assert.equal(group.items[0].entry.key, "rewatch");
+  assert.equal(group.remaining[0].film, happy);
+  assert.deepEqual(plans(directorsIndex), []); // Only one Wong film, already seen.
+  assert.deepEqual(plans(thousand), []); // 2/4 is not past halfway.
+  data.synced.push(row(happy));
+  assert.deepEqual(plans(poll), []); // 3/3 is complete.
+  const tspdtPlans = plans(thousand);
+  assert.equal(tspdtPlans.length, 1);
+  const [tspdt] = tspdtPlans;
+  assert.equal(tspdt.kind, "director");
+  assert.equal(tspdt.watched, 3);
+  assert.deepEqual(
+    tspdt.items.map(({ film }) => film.poll.rank),
+    [17, 161, 304, 435],
+  );
+  assert.equal(tspdt.remaining[0].film.poll.title, "Days of Being Wild");
+});
+
+test("completion milestones count all tied titles, without repeating Top 50 as a shelf", () => {
+  for (const [index, totals] of [
+    [poll, [10, 26, 51, 100]],
+    [directorsIndex, [11, 25, 51, 104]],
+    [thousand, [10, 50, 100, 250]],
+  ]) {
+    // Leave just Vertigo (a non-CC work on all three lists) unwatched.
+    const data = {
+      ...blank(),
+      local: index.films
+        .filter((film) => filmKey(film) !== filmKey(vertigo))
+        .map((film) => ({ ...filmRef(film), date: "2024-01-02" })),
+    };
+    const plans = lastFilms(catalog, index, library(data, index));
+    assert.ok(!plans.some((g) => g.kind === "range"));
+    const milestones = plans.filter((g) => g.kind === "milestone").reverse();
+    const limits = index === thousand ? [10, 50, 100, 250] : [10, 25, 50, 100];
+    assert.deepEqual(
+      milestones.map((g) => g.label),
+      limits.map((n) => "Top " + n),
+    );
+    assert.deepEqual(
+      milestones.map((g) => g.total),
+      totals,
+    );
+    for (const group of milestones) {
+      assert.equal(group.watched, group.total - 1);
+      assert.equal(group.remaining.length, 1);
+      assert.equal(group.remaining[0].film, index.byId.get(vertigo.douban));
+      assert.deepEqual(
+        group.items.map((item) => filmKey(item.film)),
+        index.films.slice(0, group.total).map(filmKey),
+      );
+    }
+  }
+});
+
+test("a mostly watched second shelf is not a plan or a Top 100 milestone", () => {
+  const data = {
+    ...blank(),
+    local: directorsIndex.films
+      .slice(51, 78)
+      .map((film) => ({ ...filmRef(film), date: "2024-01-02" })),
+  };
+  const plans = lastFilms(
+    catalog,
+    directorsIndex,
+    library(data, directorsIndex),
+  );
+  assert.ok(plans.every((g) => g.kind === "director"));
+});
+
 test("catalogue shelf boundaries include every tied work on both BFI lists", () => {
   for (const { films } of [poll, directorsIndex]) {
     const rows = films.map((film) => ({ film }));
@@ -360,7 +453,10 @@ test("both polls share CC's filter and rating controls without duplicating unnum
   );
   const ranks = rows.map((r) => r.film.poll.rank);
   assert.ok(ranks.includes(3) && ranks.includes(26));
-  assert.deepEqual(ranks, ranks.toSorted((a, b) => a - b));
+  assert.deepEqual(
+    ranks,
+    ranks.toSorted((a, b) => a - b),
+  );
   assert.equal(rows.length, 6);
 });
 

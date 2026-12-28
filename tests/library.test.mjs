@@ -250,19 +250,58 @@ test("past halfway: 2/3 of a director qualifies, 1/2 of the box does not", () =>
     lastFilms(films, index, library(data, index)).filter((group) =>
       group.remaining.some((item) => item.spine === 181),
     );
-  assert.deepEqual(groups(), [
-    {
-      kind: "director",
-      label: "维尔戈特·斯耶曼",
-      total: 3,
-      watched: 2,
-      remaining: [
-        { film: index.byNumber.get(181), spine: 181, upcoming: false },
-      ],
-    },
-  ]);
+  const [{ items, ...director }, ...others] = groups();
+  assert.deepEqual(others, []);
+  assert.deepEqual(
+    items.map((i) => [i.spine, i.seen]),
+    [
+      [180, true],
+      [181, false],
+      [212, true],
+    ],
+  );
+  assert.deepEqual(director, {
+    kind: "director",
+    label: "维尔戈特·斯耶曼",
+    total: 3,
+    watched: 2,
+    remaining: [
+      {
+        film: index.byNumber.get(181),
+        spine: 181,
+        upcoming: false,
+        seen: false,
+      },
+    ],
+  });
   data.local.push({ spine: 181, date: "2026-07-01", key: "last" });
   assert.deepEqual(groups(), []);
+});
+
+test("completion plan: all three films stay in programme order with the latest personal viewing", () => {
+  const data = {
+    ...blank(),
+    local: [
+      { spine: 859, key: "last", date: "2024-01-01" },
+      { spine: 857, key: "first", date: "2019-10-12" },
+      { spine: 857, key: "again", date: "2025-02-03" },
+    ],
+  };
+  const box = lastFilms(films, index, library(data, index)).find(
+    (group) => group.spine === 856,
+  );
+  assert.deepEqual(
+    box.items.map((item) => [item.film.title, item.seen, item.entry?.key]),
+    [
+      ["Before Sunrise", true, "again"],
+      ["Before Sunset", false, undefined],
+      ["Before Midnight", true, "last"],
+    ],
+  );
+  assert.deepEqual(
+    box.remaining.map((item) => item.spine),
+    [858],
+  );
 });
 
 test("past halfway: wishes and rewatches never fill an unnumbered slot, and the third diary removes it", () => {
@@ -283,22 +322,31 @@ test("past halfway: wishes and rewatches never fill an unnumbered slot, and the 
   const remaining = () => lastFilms(films, index, library(data, index));
   assert.deepEqual(remaining(), []);
   data.synced.push(second);
-  assert.deepEqual(remaining(), [
-    {
-      kind: "set",
-      label: "无间道三部曲",
-      spine: 1159,
-      total: 3,
-      watched: 2,
-      remaining: [
-        {
-          film: index.members.get(filmKey(box.program[2])),
-          spine: 1159,
-          upcoming: false,
-        },
-      ],
-    },
-  ]);
+  const [{ items, ...set }, ...others] = remaining();
+  assert.deepEqual(others, []);
+  assert.deepEqual(
+    items.map((i) => [i.film.title, i.seen, i.entry?.date]),
+    [
+      [first.title, true, "2025-06-07"],
+      [second.title, true, ""],
+      [third.title, false, undefined],
+    ],
+  );
+  assert.deepEqual(set, {
+    kind: "set",
+    label: "无间道三部曲",
+    spine: 1159,
+    total: 3,
+    watched: 2,
+    remaining: [
+      {
+        film: index.members.get(filmKey(box.program[2])),
+        spine: 1159,
+        upcoming: false,
+        seen: false,
+      },
+    ],
+  });
   data.synced.push(third);
   assert.deepEqual(remaining(), []);
   data.synced.pop();
@@ -308,7 +356,7 @@ test("past halfway: wishes and rewatches never fill an unnumbered slot, and the 
   assert.equal(memberViewing(box.program[2], collection), undefined);
 });
 
-test("past halfway: a box, director and partial shelf each include the same work once, even if not yet released", () => {
+test("past halfway: a box and director each include the same work once, even if not yet released", () => {
   const short = { title: "One", year: 1991 };
   const second = { title: "Two", year: 1992 };
   const last = {
@@ -342,15 +390,32 @@ test("past halfway: a box, director and partial shelf each include the same work
     [
       { kind: "set", label: "All films", spine: 102 },
       { kind: "director", label: "A" },
-      { kind: "range", label: "0101 — 0103" },
     ].map((group) => ({
       ...group,
       total: 3,
       watched: 2,
-      remaining: [{ film: rows[2], spine: 103, upcoming }],
+      items: [
+        ...[short, second].map((part) => ({
+          film: idx.members.get(filmKey(part)),
+          spine: 101,
+          upcoming: false,
+          seen: true,
+          boxEntry: data.local[0],
+        })),
+        { film: rows[2], spine: 103, upcoming, seen: false },
+      ],
+      remaining: [{ film: rows[2], spine: 103, upcoming, seen: false }],
     }));
   assert.deepEqual(groups("2026-12-31"), expected(true));
   assert.deepEqual(groups(), expected(false));
+  data.local.push({
+    memberKey: filmKey(short),
+    key: "single",
+    date: "2026-09-01",
+  });
+  const entry = groups()[0].items[0];
+  assert.equal(entry.entry.key, "single");
+  assert.equal(entry.boxEntry, undefined);
   data.local.push({ spine: 103, key: "last", date: "2027-01-01" });
   assert.deepEqual(groups(), []);
 });
@@ -377,18 +442,22 @@ test("past halfway: 3/5 lists both remaining titles; 2/4 and finished groups are
     lastFilms(rows, idx, library(data, idx), "2026-12-01").filter(
       (g) => g.kind === "director",
     );
-  assert.deepEqual(directors(), [
-    {
-      kind: "director",
-      label: "Five",
-      total: 5,
-      watched: 3,
-      remaining: [
-        { film: rows[3], spine: 4, upcoming: false },
-        { film: rows[4], spine: 5, upcoming: true },
-      ],
-    },
-  ]);
+  const [{ items, ...director }, ...others] = directors();
+  assert.deepEqual(others, []);
+  assert.deepEqual(
+    items.map((i) => i.spine),
+    [1, 2, 3, 4, 5],
+  );
+  assert.deepEqual(director, {
+    kind: "director",
+    label: "Five",
+    total: 5,
+    watched: 3,
+    remaining: [
+      { film: rows[3], spine: 4, upcoming: false, seen: false },
+      { film: rows[4], spine: 5, upcoming: true, seen: false },
+    ],
+  });
   data.local.push({ spine: 4, date: "" }, { spine: 5, date: "" });
   assert.deepEqual(directors(), []);
 });
@@ -416,7 +485,7 @@ test("past halfway: sort by completion, breaking ties by fewer remaining works",
   );
 });
 
-test("past halfway: an untouched box counts as distinct works, not one, and ambiguous credits do not count as directors", () => {
+test("past halfway: spine intervals and ambiguous director credits do not create plans", () => {
   const rows = [
     { spine: 1, title: "A", director: "Multiple / Directors" },
     { spine: 2, title: "B", director: "Multiple / Directors" },
@@ -445,18 +514,7 @@ test("past halfway: an untouched box counts as distinct works, not one, and ambi
     }));
     const collection = library({ ...blank(), local }, idx);
     const groups = lastFilms(rows, idx, collection);
-    if (seen.length === 3) assert.deepEqual(groups, []);
-    else {
-      assert.deepEqual(
-        groups.map((g) => g.kind),
-        ["range"],
-      );
-      assert.equal(groups[0].total, 7);
-      assert.deepEqual(
-        groups[0].remaining.map((r) => r.film.title),
-        ["G", "H"],
-      );
-    }
+    assert.deepEqual(groups, []);
   }
 });
 
