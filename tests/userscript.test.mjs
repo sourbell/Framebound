@@ -219,6 +219,11 @@ test("the bundled personal library renders, persists a wish and follows another 
     document.documentElement.hasAttribute("data-framebound-userscript"),
   );
   assert.equal(document.title, manifest.name);
+  const mark = document.querySelector("header .wordmark img");
+  const icon = await readFile(new URL("../public/art/icon.png", import.meta.url));
+  assert.equal(mark?.getAttribute("alt"), "");
+  assert.equal(mark.src, document.querySelector("link[rel=icon]").href);
+  assert.equal(mark.src, "data:image/png;base64," + icon.toString("base64"));
   assert.equal(
     document.querySelector("script, iframe, link[rel=stylesheet]"),
     null,

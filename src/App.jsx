@@ -56,9 +56,13 @@ const icons = { weight: "light", size: 20 };
 const reduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function Wordmark() {
+  // The userscript embeds the same PNG as a data URL in its favicon.
+  const icon = document.querySelector('link[rel="icon"]')?.href ?? "/art/icon.png";
   return (
     <strong className="wordmark">
-      <i aria-hidden="true" />
+      <span className="wordmark-icon">
+        <img src={icon} alt="" draggable="false" />
+      </span>
       <span>帧藏</span>
       <span lang="en">Framebound</span>
     </strong>

@@ -31,10 +31,9 @@
     gap: 2px 0.35em;
     font-size: 19px;
   }
-  header .wordmark i {
+  header .wordmark-icon {
     grid-row: span 2;
-    width: 1.35em;
-    height: 1.35em;
+    width: 1.58em;
   }
   header .wordmark [lang="en"] {
     font-size: 14px;
@@ -372,10 +371,11 @@
   }
 }
 @media (max-width: 370px) {
-  header .wordmark {
-    grid-template-columns: auto;
+  header .wordmark-icon {
+    grid-row: auto;
+    width: 1.35em;
   }
-  header .wordmark i {
+  header .wordmark [lang="en"] {
     display: none;
   }
   header .tools {

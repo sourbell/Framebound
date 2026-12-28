@@ -169,23 +169,23 @@ header.solid {
   font: 400 1.04em/1 var(--display);
   letter-spacing: 0;
 }
-.wordmark i {
+.wordmark-icon {
   position: relative;
-  width: 1.08em;
-  height: 1.08em;
-  background: linear-gradient(
-    90deg,
-    var(--red) 43%,
-    transparent 43% 55%,
-    var(--ink) 55%
-  );
-  border-radius: 50%;
+  flex: none;
+  width: 1.26em;
+  aspect-ratio: 69 / 61;
+  overflow: hidden;
+  /* Let the header show through around the two offset discs. */
+  mask:
+    radial-gradient(ellipse 42% 48% at 41.5% 47%, black 97%, transparent),
+    radial-gradient(ellipse 41% 47% at 59% 53%, black 97%, transparent);
 }
-.wordmark i::before {
-  content: "";
+.wordmark-icon img {
+  /* The artwork occupies (31, 33)–(100, 94) in the original 128px icon. */
   position: absolute;
-  inset: 12% 44%;
-  background: repeating-linear-gradient(var(--ink) 0 10%, transparent 10% 18%);
+  width: calc(100% * 128 / 69);
+  left: calc(-100% * 31 / 69);
+  top: calc(-100% * 33 / 61);
 }
 .brand .collection-label {
   font: 500 clamp(11px, 0.9vw, 16px)/1.5 var(--body);
