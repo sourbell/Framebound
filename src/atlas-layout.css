@@ -97,7 +97,10 @@
   }
   .stage .edition {
     top: max(calc(var(--nav) + 16px), calc(var(--frame) * 0.19));
-    --box-height: min(calc(var(--frame) * 0.51), 22vw);
+    --box-height: max(246px, min(calc(var(--frame) * 0.51), 22vw));
+  }
+  .stage:has(.edition) .feature {
+    min-height: max(calc(var(--frame) * 0.85), calc(var(--nav) + 326px));
   }
   .stage .case-caption {
     top: calc(100% + 10px);

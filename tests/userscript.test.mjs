@@ -61,6 +61,7 @@ function tab(
     reply,
     browserNav,
     reducedMotion = true,
+    rotorCosine = 1,
   } = {},
 ) {
   const { document, window } = parseHTML(
@@ -140,6 +141,9 @@ function tab(
     clearTimeout,
     matchMedia: () => ({ matches: reducedMotion }),
     getComputedStyle: () => ({ fontSize: "36px" }),
+    DOMMatrixReadOnly: class {
+      m11 = rotorCosine;
+    },
     ResizeObserver: class {
       observe() {}
       disconnect() {}
@@ -359,57 +363,157 @@ test("the bundled personal library renders, persists a wish and follows another 
   }
 });
 
-test("Esc requests one synchronized reversal and holds the shelf pose until unmount", async (t) => {
-  const { document, listeners } = tab(t, "/framebound", {
-    reducedMotion: false,
-  });
-  await waitFor(t, () => assert.ok(listeners.has(personal)));
-  const slot = document.querySelector(".rail .current");
-  slot.getBoundingClientRect = () => ({
-    x: 500,
-    y: 400,
-    width: 16,
-    height: 120,
-    left: 500,
-    right: 516,
-  });
-  const motion = {
-    playbackRate: 1,
-    // The compositor acknowledges the new rate asynchronously.
-    updatePlaybackRate: t.mock.fn(),
-    effect: { setKeyframes() {} },
-    play: t.mock.fn(),
-    cancel() {},
-  };
-  let timing;
-  const create = document.createElement.bind(document);
-  t.mock.method(document, "createElement", (...args) => {
-    const el = create(...args);
-    el.animate = (_, options) => {
-      timing = options;
-      return motion;
-    };
-    return el;
-  });
-  slot.click();
-  await waitFor(t, () => assert.ok(timing));
-  // Linkedom doesn't implement the browser's :popover-open state.
-  const query = document.querySelector.bind(document);
-  t.mock.method(document, "querySelector", (selector) =>
-    selector === "[popover]:popover-open" ? null : query(selector),
+for (const [side, rotorCosine, yaw] of [
+  ["front", 1, -7],
+  ["halfway", 0, 86.5],
+  ["back", -1, 180],
+]) {
+  test(
+    "Esc reverses once from the " +
+      side +
+      " pose and holds the spine until unmount",
+    async (t) => {
+      const { document, listeners } = tab(t, "/framebound", {
+        reducedMotion: false,
+        rotorCosine,
+      });
+      await waitFor(t, () => assert.ok(listeners.has(personal)));
+      const slot = document.querySelector(".rail .current");
+      slot.getBoundingClientRect = () => ({
+        x: 500,
+        y: 400,
+        width: 16,
+        height: 120,
+        left: 500,
+        right: 516,
+      });
+      const motion = {
+        playbackRate: 1,
+        // The compositor acknowledges the new rate asynchronously.
+        updatePlaybackRate: t.mock.fn(),
+        playState: "finished",
+        effect: { setKeyframes: t.mock.fn() },
+        play: t.mock.fn(),
+        cancel() {},
+      };
+      let timing;
+      const create = document.createElement.bind(document);
+      t.mock.method(document, "createElement", (...args) => {
+        const el = create(...args);
+        el.animate = (_, options) => {
+          timing = options;
+          return motion;
+        };
+        return el;
+      });
+      slot.click();
+      await waitFor(t, () => assert.ok(timing));
+      // Linkedom doesn't implement the browser's :popover-open state.
+      const query = document.querySelector.bind(document);
+      t.mock.method(document, "querySelector", (selector) =>
+        selector === "[popover]:popover-open" ? null : query(selector),
+      );
+      if (side !== "front") {
+        const flip = new document.defaultView.Event("keydown", {
+          bubbles: true,
+        });
+        slot.dispatchEvent(Object.assign(flip, { key: "f" }));
+        await waitFor(t, () =>
+          assert.ok(query('.case-flip[aria-pressed="true"]')),
+        );
+      }
+      for (let i = 0; i < 2; i++) {
+        const esc = new document.defaultView.Event("keydown", {
+          bubbles: true,
+        });
+        slot.dispatchEvent(Object.assign(esc, { key: "Escape" }));
+      }
+      assert.equal(motion.updatePlaybackRate.mock.callCount(), 1);
+      assert.ok(motion.updatePlaybackRate.mock.calls[0].arguments[0] < 0);
+      assert.equal(motion.playbackRate, 1);
+      assert.equal(motion.play.mock.callCount(), 1);
+      const frames = motion.effect.setKeyframes.mock.calls[0].arguments[0];
+      assert.ok(frames.at(-1).transform.includes("rotateY(" + yaw + "deg)"));
+      assert.ok(frames[0].transform.includes("rotateY(90deg)"));
+      // Only the start of the timeline should persist: the end belongs to CSS hover.
+      assert.equal(timing.fill, "backwards");
+      motion.onfinish();
+      await waitFor(t, () => assert.ok(!document.querySelector(".edition")));
+    },
   );
-  for (let i = 0; i < 2; i++) {
-    const esc = new document.defaultView.Event("keydown", { bubbles: true });
-    slot.dispatchEvent(Object.assign(esc, { key: "Escape" }));
-  }
-  assert.equal(motion.updatePlaybackRate.mock.callCount(), 1);
-  assert.ok(motion.updatePlaybackRate.mock.calls[0].arguments[0] < 0);
-  assert.equal(motion.playbackRate, 1);
-  assert.equal(motion.play.mock.callCount(), 1);
-  // Only the start of the timeline should persist: the end belongs to CSS hover.
-  assert.equal(timing.fill, "backwards");
-  motion.onfinish();
-  await waitFor(t, () => assert.ok(!document.querySelector(".edition")));
+}
+
+test("碟盒翻面读取这一部的观影历程，换片和收回后从正面开始", async (t) => {
+  const library = JSON.stringify({
+    local: [
+      { spine: 147, key: "first", date: "2015-04-19", note: "旧札记" },
+      { spine: 147, key: "again", date: "2021-08-02", note: "红色的窗帘" },
+      { spine: 147, key: "latest", date: "2024-02-15" },
+    ],
+    synced: [{ id: "1299485", title: "朱丽叶与魔鬼", date: "" }],
+    wishes: [148],
+    bindings: {},
+    rewatchSlips: { 147: "下次听脚步声" },
+  });
+  const values = new Map([[personal, library]]);
+  const { document, navigation } = await readyTab(t, values);
+  const find = (selector) => document.querySelector(selector);
+  const flip = async (query = find) => {
+    const control = (state) =>
+      query('.case-flip[aria-pressed="' + state + '"]');
+    await waitFor(t, () => assert.ok(control(false)));
+    control(false).click();
+    await waitFor(t, () => assert.ok(control(true)));
+    assert.ok(!query("dialog"));
+    return query(".case-back").textContent;
+  };
+
+  find(".rail .current").click();
+  const back = await flip();
+  assert.match(back, /花样年华/);
+  assert.match(back, /2015\.04\.19/);
+  assert.match(back, /3\s*次/);
+  assert.match(back, /红色的窗帘/);
+  assert.doesNotMatch(back, /旧札记/);
+  assert.match(back, /下次听脚步声/);
+  for (const rank of [147, 5, 9, 17])
+    assert.match(back, new RegExp("#0*" + rank + "(?!\\d)"));
+  find(".case-flip").click();
+  assert.equal(await flip(), back);
+
+  find('.rail .spine[aria-label^="#0148 "]').click();
+  const next = await flip();
+  assert.match(next, /士兵叙事歌/);
+  assert.match(next, /想看/);
+  assert.doesNotMatch(next, /红色的窗帘|下次听脚步声|2015\.04\.19/);
+  find(".case-return").click();
+  await waitFor(t, () => assert.ok(!find(".edition")));
+  find(".rail .current").click();
+  assert.equal(await flip(), next);
+  find('.rail .spine[aria-label^="#0149 "]').click();
+  await waitFor(t, () =>
+    assert.ok(find('.rail .current[aria-label^="#0149 "]')),
+  );
+  const undated = await flip();
+  assert.match(undated, /日期未知/);
+  assert.match(undated, /1\s*次/);
+  find(".case-hit").click();
+  await waitFor(t, () => assert.ok(find('dialog[aria-label="朱丽叶与魔鬼"]')));
+
+  const bfi = await readyTab(
+    t,
+    values,
+    signedIn,
+    "/framebound#subject/1291557/bfi-2022-critics",
+  );
+  const poll = (selector) => bfi.document.querySelector(selector);
+  poll(".rail .current").click();
+  const pollBack = await flip(poll);
+  assert.match(pollBack, /#0?147/);
+  assert.match(pollBack, /红色的窗帘/);
+  assert.match(pollBack, /下次听脚步声/);
+  assert.equal(values.get(personal), library);
+  assert.deepEqual(navigation, []);
 });
 
 test("全部片目 switches between list and wall without leaving Framebound", async (t) => {

@@ -37,6 +37,8 @@
 }
 .case-hit,
 .case-motion,
+.case-rotor,
+.case-back,
 .case-front {
   display: block;
   position: absolute;
@@ -53,8 +55,22 @@
   transform: perspective(1450px) rotateY(-7deg) rotateZ(1deg);
   transition: transform 0.35s ease;
 }
-.case-hit:hover .case-motion {
+.edition[data-face="front"]:not(.returning) .case-hit:hover .case-motion {
   transform: perspective(1450px) rotateY(-13deg) rotateZ(0deg) translateZ(18px);
+}
+.case-rotor {
+  transform-style: preserve-3d;
+  transform: rotateY(0deg);
+  transition: transform 570ms cubic-bezier(0.4, 0.05, 0.16, 1);
+}
+.edition[data-face="back"]:not(.returning) .case-rotor {
+  transform: rotateY(180deg);
+}
+.edition.returning .case-rotor {
+  transition: none;
+}
+.edition[data-face="back"] .case-motion {
+  transform: perspective(1450px) rotateY(0) rotateZ(0);
 }
 .case-motion .edge {
   inset: 0 auto 0 50%;
@@ -130,6 +146,7 @@
   animation: sleeve-fade 0.28s ease-out both;
 }
 .case-caption,
+.case-flip,
 .case-return {
   color: var(--ink);
   background: #0d0a08de;
@@ -167,8 +184,164 @@
 .edition.returning {
   pointer-events: none;
 }
-.returning :is(.case-return, .case-caption) {
+.returning :is(.case-return, .case-caption, .case-flip) {
   visibility: hidden;
+}
+.case-flip {
+  position: absolute;
+  right: -13px;
+  bottom: -4px;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 9px;
+  font: 500 12px/1 var(--body);
+  border: 1px solid #f9ead45c;
+  border-radius: 18px;
+  background: #140f0ced;
+  box-shadow: 0 2px 8px #0005;
+}
+.case-flip svg {
+  transition: transform 0.38s ease;
+}
+.case-flip:hover svg {
+  transform: rotate(100deg);
+}
+.case-flip[aria-pressed="true"] svg {
+  transform: scaleX(-1);
+}
+.case-flip[aria-pressed="true"]:hover svg {
+  transform: scaleX(-1) rotate(100deg);
+}
+.case-flip:not(:disabled):hover {
+  background: var(--ink);
+  color: var(--bg);
+}
+/* Keep the card on the reverse surface even while either animation
+   is interrupted. Only the pull changes the origin of the 3D object. */
+.case-back {
+  transform: rotateY(180deg) translateZ(calc(var(--box-depth) * 0.5));
+  backface-visibility: hidden;
+  border-radius: 6px 3px 3px 6px;
+  overflow: hidden;
+  background:
+    linear-gradient(270deg, #07040380, #fff2 1%, #100f0b69 2%, transparent 5%),
+    linear-gradient(143deg, #fff1, transparent 45%),
+    color-mix(in srgb, var(--paper-tone) 10%, #15120f);
+  color: var(--ink);
+  text-align: left;
+  box-shadow:
+    inset 0 0 0 1px #fff4,
+    0 16px 34px #0009,
+    0 0 80px #0007;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  padding: 5% 7% 6%;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+.case-imprint,
+.case-ledger {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4em;
+  color: var(--dim);
+  font-size: clamp(11px, 6.15cqw, 16px);
+  line-height: 1.3;
+}
+.case-imprint i {
+  font: italic 400 clamp(17px, 10cqw, 32px)/1 var(--display);
+  color: var(--ink);
+}
+.case-title {
+  margin-block: 4cqw;
+  line-height: 1.25;
+  font-size: clamp(16px, 10.6cqw, 33px);
+  font-weight: 550;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.case-ledger {
+  border-block: 1px solid #fff2;
+  padding: 3cqw 0;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.case-ledger time,
+.case-ledger b {
+  color: var(--ink);
+}
+.case-ledger b {
+  font: 400 1.85em/0.95 var(--display);
+  color: #f6cf8c;
+}
+.case-excerpts {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4cqw;
+  padding-block: 4cqw;
+}
+.case-note {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+  font-size: clamp(13px, 7.3cqw, 21px);
+  line-height: 1.48;
+}
+.case-note small {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--red);
+  font-size: clamp(11px, 5.9cqw, 15px);
+  margin-bottom: 1.8cqw;
+  line-height: 1.2;
+}
+.case-slip small {
+  color: #e9c088;
+}
+.case-note > span {
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.case-note:not(:only-child) > span {
+  -webkit-line-clamp: 1;
+}
+.case-back .cross-ranks {
+  border-top: 1px solid #fff2;
+  padding-top: 3.4cqw;
+  padding-right: 42px;
+  gap: 0.25em 0.7em;
+  align-content: center;
+  font-size: clamp(11px, 6cqw, 16px);
+}
+@container (max-width: 175px) {
+  .case-title {
+    margin-block: 2.8cqw;
+  }
+  .case-imprint i {
+    font-size: 15px;
+  }
+  .case-ledger {
+    padding-block: 2cqw;
+  }
+  .case-excerpts {
+    gap: 2cqw;
+    padding-block: 2.8cqw;
+  }
+  .case-back .cross-ranks {
+    padding-top: 2cqw;
+    gap: 0.12em 0.5em;
+  }
 }
 @keyframes sleeve-fade {
   from {
@@ -181,7 +354,7 @@
 @media (min-width: 681px) and (max-width: 1050px) {
   .edition {
     top: 123px;
-    --box-height: clamp(170px, 22vw, 230px);
+    --box-height: 246px;
     left: 45%;
   }
   .stage:has(.edition) .feature > * {
@@ -212,8 +385,8 @@
 @media (max-width: 680px) {
   .edition {
     left: var(--margin);
-    --box-height: 122px;
-    top: 106px;
+    --box-height: 246px;
+    top: 118px;
   }
   .stage:has(.edition) .backdrop img {
     width: 93%;
@@ -236,7 +409,7 @@
     padding: 2px;
   }
   .stage:has(.edition) .feature {
-    padding-top: 266px;
+    padding-top: 412px;
     min-height: 510px;
     padding-bottom: 15px;
   }

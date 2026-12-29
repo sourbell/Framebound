@@ -870,6 +870,10 @@ function Collection({ catalog }) {
               <PulledCase
                 key={selected}
                 film={film}
+                entries={entries}
+                collection={collection}
+                rewatchSlip={data.rewatchSlips?.[selected]}
+                wished={pendingWishes.includes(selected)}
                 slot={pulled}
                 dismiss={returnCase}
                 returnMotion={caseMotion}
