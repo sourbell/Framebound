@@ -1,0 +1,128 @@
+.rewatch-slip,
+.slip-mark,
+.slip-archive {
+  --gold: #e9bf81;
+  color: var(--gold);
+}
+.slip-add {
+  font-size: 0.9em;
+  min-height: 38px;
+}
+.slip-card {
+  padding: 0.88em 1.1em;
+  margin-bottom: 1.3em;
+  border-left: 2px solid var(--gold);
+  background: linear-gradient(105deg, #eeb66316, #eeb66309);
+  scroll-margin-block: 15em 2em;
+}
+.slip-heading,
+.slip-controls,
+.slip-reminder label {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+}
+.slip-heading {
+  font-size: 0.88em;
+  min-height: 1.85em;
+  letter-spacing: 0.06em;
+}
+.slip-heading > :last-child:not(svg) {
+  margin-left: auto;
+  color: var(--dim);
+}
+.slip-card .slip-edit {
+  min-height: 32px;
+}
+.panel .slip-card p {
+  margin: 0.3em 0 0.1em;
+  color: var(--ink);
+  white-space: pre-wrap;
+  line-height: 1.75;
+}
+.slip-editor textarea {
+  display: block;
+  margin: 0.65em 0;
+  padding: 0.55em 0.75em;
+  min-height: 5em;
+  scroll-margin-block: 18em 6em;
+}
+.slip-editor textarea:focus-visible {
+  outline: none;
+  border-color: var(--gold);
+}
+.slip-controls {
+  gap: 1.2em;
+  font-size: 0.9em;
+  color: var(--dim);
+}
+.slip-controls > :first-child {
+  margin-right: auto;
+}
+.slip-controls button {
+  white-space: nowrap;
+  min-height: 34px;
+}
+.slip-controls .slip-save {
+  padding-inline: 1em;
+  background: var(--gold);
+  border-color: var(--gold);
+}
+.slip-archive {
+  display: flex;
+  align-items: baseline;
+  grid-column: 1 / -1;
+  font-size: 0.84em;
+  gap: 0.45em;
+  line-height: 1.65;
+}
+.slip-archive svg {
+  flex: none;
+  align-self: flex-start;
+  margin-top: 0.28em;
+}
+.slip-archive span:first-of-type {
+  white-space: nowrap;
+}
+.slip-archive span:last-child {
+  color: var(--dim);
+  white-space: pre-wrap;
+  margin-left: 0.45em;
+}
+.slip-reminder label,
+.slip-reminder small {
+  margin-top: 0.85em;
+  font-size: 0.82em;
+  color: var(--dim);
+}
+.slip-reminder label {
+  cursor: pointer;
+  min-height: 30px;
+  flex-wrap: wrap;
+}
+.slip-reminder label span {
+  color: var(--muted);
+  margin-left: auto;
+}
+.slip-reminder input {
+  accent-color: var(--gold);
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+@media (max-width: 490px) {
+  .panel .journal-head:has(.slip-add) {
+    flex-wrap: wrap;
+    gap: 0.4em 0.75em;
+  }
+  .panel .journal-head:has(.slip-add) > span {
+    font-size: 0.95em;
+  }
+  .slip-card {
+    padding: 0.7em 0.85em;
+  }
+  .slip-controls {
+    gap: 0.75em;
+  }
+}

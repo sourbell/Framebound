@@ -24,6 +24,7 @@ import { alternate } from "./artwork.js";
 import { Player } from "./Player.jsx";
 import { Program } from "./Program.jsx";
 import { coverArt, metadata, snapshots } from "./catalogue.js";
+import { SlipEditor, SlipText } from "./RewatchSlip.jsx";
 
 function FilmLocations({ film, source, locate }) {
   return (
@@ -198,6 +199,10 @@ export function Timeline({
   index,
   directorLink,
   entries,
+  rewatchSlip,
+  writeSlip,
+  writingSlip,
+  setWritingSlip,
   collection,
   programState,
   chooseMember,
@@ -308,11 +313,37 @@ export function Timeline({
             {wished ? "已想看" : "想看"}
           </button>
         )}
-        <button className="outline" onClick={log}>
+        {!!entries.length && !writingSlip && !rewatchSlip && (
+          <button
+            className="rewatch-slip slip-add"
+            onClick={() => setWritingSlip(true)}
+            title="留一句话，等下次重看时再读"
+          >
+            <BookmarkSimple size={19} />
+            重看夹笺
+          </button>
+        )}
+        <button className="outline" onClick={log} disabled={writingSlip}>
           <Plus />
           {entries.length ? "记重看" : film.program ? "记整套看过" : "记看过"}
         </button>
       </div>
+      {writingSlip ? (
+        <SlipEditor
+          value={rewatchSlip}
+          write={writeSlip}
+          close={() => setWritingSlip(false)}
+        />
+      ) : rewatchSlip ? (
+        <section className="rewatch-slip slip-card">
+          <SlipText text={rewatchSlip}>
+            <button className="slip-edit" onClick={() => setWritingSlip(true)}>
+              <PencilSimple size={17} />
+              编辑夹笺
+            </button>
+          </SlipText>
+        </section>
+      ) : null}
       <ol className="timeline">
         {entries.map((e, i) => {
           const active = e.key === currentKey;
@@ -348,6 +379,13 @@ export function Timeline({
                 )}
                 <PencilSimple />
               </button>
+              {e.rewatchSlip && (
+                <div className="slip-archive">
+                  <BookmarkSimple weight="fill" size={15} />
+                  <span>重看夹笺</span>
+                  <span>{e.rewatchSlip}</span>
+                </div>
+              )}
             </li>
           );
         })}
@@ -360,6 +398,8 @@ export function Record({
   entry,
   film,
   seen,
+  rewatchSlip,
+  lastDate,
   save,
   remove,
   cancel,
@@ -369,6 +409,10 @@ export function Record({
   const [type, setType] = useState(entry?.type || "一句话");
   const [note, setNote] = useState(entry?.note || "");
   const [confirm, setConfirm] = useState(false);
+  const [archive, setArchive] = useState(true);
+  const reminder = entry ? entry.rewatchSlip : seen ? rewatchSlip : "";
+  const backdated = lastDate && date < lastDate;
+  const includeSlip = reminder && (entry || (archive && !backdated));
   const examples = {
     一句话: "散场时，你想起了什么？",
     颜色: "比如，暗红色的窗帘",
@@ -386,6 +430,7 @@ export function Record({
           date,
           type,
           note: note.trim(),
+          ...(includeSlip && { rewatchSlip: reminder }),
           created: entry?.created || Date.now(),
           ...(entry?.source ? { source: entry.source, id: entry.id } : {}),
         });
@@ -420,6 +465,27 @@ export function Record({
           />
         )}
       </label>
+      {reminder && (
+        <section className="rewatch-slip slip-card slip-reminder">
+          <SlipText text={reminder} />
+          {!entry &&
+            (backdated ? (
+              <small>正在补记更早的观看，夹笺会留到下次。</small>
+            ) : (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={archive}
+                  onChange={(e) => setArchive(e.target.checked)}
+                />
+                随本次重看归档
+                <span>
+                  {archive ? "之后可在这次记录里回看" : "夹笺将留到下次重看"}
+                </span>
+              </label>
+            ))}
+        </section>
+      )}
       <p className="hint">写下散场后还记得的一个细节，也可以只记日期。</p>
       <div className="types">
         {Object.keys(categories).map((t) => (
@@ -457,7 +523,13 @@ export function Record({
           取消
         </button>
         <button className="primary" type="submit">
-          {entry?.note ? "保存修改" : note.trim() ? "保存札记" : "只记日期"}
+          {entry?.note
+            ? "保存修改"
+            : note.trim()
+              ? "保存札记"
+              : includeSlip && !entry
+                ? "保存重看"
+                : "只记日期"}
         </button>
       </div>
     </form>

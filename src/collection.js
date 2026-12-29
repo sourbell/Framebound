@@ -125,6 +125,15 @@ export const filmFor = (index, entry) =>
   entry.memberKey
     ? index.members.get(entry.memberKey)
     : index.byNumber.get(entry.spine);
+
+// A slip belongs to the work, not a poll rank or a particular viewing.
+export function setRewatchSlip(data, key, text) {
+  const rewatchSlips = { ...data.rewatchSlips };
+  if (text.trim()) rewatchSlips[key] = text.trim();
+  else delete rewatchSlips[key];
+  return { ...data, rewatchSlips };
+}
+
 export function editionLabel(film) {
   const edition = film.parentSpine
     ? "套内单片 · SPINE #" + pad(film.parentSpine)

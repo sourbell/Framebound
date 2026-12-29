@@ -70,6 +70,8 @@ function tab(
       "</body></html>",
   );
   document.fonts = { ready: Promise.resolve() };
+  // Let React detect input events for controlled textareas in Linkedom.
+  document.oninput = null;
   window.HTMLElement.prototype.hidePopover ??= () => {};
   window.HTMLElement.prototype.scrollIntoView ??= () => {};
   window.HTMLElement.prototype.showModal ??= () => {};
@@ -692,6 +694,142 @@ test("那年的今天 never substitutes this year's viewing for a past memory", 
   assert.ok(!dialog().querySelector('button[aria-label="查看最近的观影日"]'));
 });
 
+test("重看夹笺 follows the film until a rewatch is saved, independently of its 札记", async (t) => {
+  const library = {
+    local: [
+      { spine: 147, date: "2024-03-15", key: "again", note: "那场雨" },
+      { spine: 147, date: "2022-04-09", key: "first" },
+    ],
+    synced: [{ id: "1292679", title: "春光乍泄", date: "2023-05-07" }],
+    wishes: [],
+    bindings: {},
+  };
+  const values = new Map([[personal, JSON.stringify(library)]]);
+  const { document, navigation } = await readyTab(t, values);
+  const find = (selector) => document.querySelector(selector);
+  const saved = () => JSON.parse(values.get(personal));
+  const slip = "下次留意楼梯间的脚步声";
+  const event = (type) =>
+    new document.defaultView.Event(type, { bubbles: true, cancelable: true });
+  function type(label, text) {
+    const field = find(`textarea[aria-label="${label}"]`);
+    // Simulate typing rather than calling React's instance value setter.
+    const proto = Object.getPrototypeOf(field);
+    Object.getOwnPropertyDescriptor(proto, "value").set.call(field, text);
+    field.dispatchEvent(event("input"));
+  }
+  function submit(button) {
+    // Linkedom doesn't perform a submit button's default action.
+    const form = button.closest("form");
+    if (form && button.type !== "button") form.dispatchEvent(event("submit"));
+    else button.click();
+  }
+
+  Array.from(document.querySelectorAll("header nav button"))
+    .find((button) => button.textContent === "观影历程")
+    .click();
+  await waitFor(t, () => assert.ok(find('[data-record="again"]')));
+  find('[data-record="again"]').click();
+  await waitFor(t, () => assert.ok(find(".slip-add")));
+  find(".slip-add").click();
+  await waitFor(t, () => assert.ok(find(".slip-save")));
+  type("重看夹笺", slip);
+  await waitFor(t, () => assert.ok(!find(".slip-save").disabled));
+  submit(find(".slip-save"));
+  await waitFor(t, () => assert.ok(find(".slip-edit")));
+  assert.deepEqual(saved(), { ...library, rewatchSlips: { 147: slip } });
+  find("dialog .close").click();
+  await waitFor(t, () => assert.ok(!find("dialog")));
+  Array.from(document.querySelectorAll(".journey-bar button"))
+    .find((button) => button.textContent.includes("重看夹笺"))
+    .click();
+  await waitFor(t, () =>
+    assert.equal(document.querySelectorAll(".watch-entry").length, 1),
+  );
+  assert.ok(find(".watch-entry").textContent.includes(slip));
+  find(".watch-entry").click();
+  await waitFor(t, () => assert.ok(find(".journal-head .outline")));
+  const rewatch = async () => {
+    find(".journal-head .outline").click();
+    await waitFor(t, () => assert.ok(find(".slip-reminder")));
+    assert.ok(find(".slip-reminder").textContent.includes(slip));
+    assert.ok(find('.slip-reminder input[type="checkbox"]').checked);
+  };
+  await rewatch();
+  find('.footer button[type="button"]').click();
+  await waitFor(t, () => assert.ok(find(".slip-edit")));
+  assert.deepEqual(saved(), { ...library, rewatchSlips: { 147: slip } });
+  await rewatch();
+  submit(find(".footer .primary"));
+  await waitFor(t, () => assert.ok(find(".timeline .slip-archive")));
+  assert.ok(find(".timeline .slip-archive").textContent.includes(slip));
+  assert.equal(saved().rewatchSlips?.[147], undefined);
+  assert.equal(saved().local[0].rewatchSlip, slip);
+  find(".timeline .entry").click();
+  await waitFor(t, () => assert.ok(find('textarea[aria-label="观影札记"]')));
+  type("观影札记", "原来是两个人的脚步声");
+  await waitFor(t, () =>
+    assert.match(find(".footer .primary").textContent, /保存/),
+  );
+  submit(find(".footer .primary"));
+  await waitFor(t, () => assert.ok(find(".timeline .slip-archive")));
+  assert.equal(saved().local[0].note, "原来是两个人的脚步声");
+  assert.equal(saved().local[0].rewatchSlip, slip);
+  assert.deepEqual(saved().local.slice(1), library.local);
+  assert.deepEqual(navigation, []);
+});
+
+test("保留夹笺：补记旧日期或主动取消归档时，不把夹笺移入记录", async (t) => {
+  const values = new Map([
+    [
+      personal,
+      JSON.stringify({
+        local: [{ spine: 147, date: "2024-03-15", key: "later" }],
+        rewatchSlips: { 147: "留意配乐" },
+        synced: [],
+        wishes: [],
+        bindings: {},
+      }),
+    ],
+  ]);
+  const { document } = await readyTab(t, values);
+  const find = (selector) => document.querySelector(selector);
+  const event = (type) =>
+    new document.defaultView.Event(type, { bubbles: true, cancelable: true });
+  Array.from(document.querySelectorAll("header nav button"))
+    .find((button) => button.textContent === "观影历程")
+    .click();
+  await waitFor(t, () => assert.ok(find('[data-record="later"]')));
+  find('[data-record="later"]').click();
+  for (const backdate of [true, false]) {
+    await waitFor(t, () => assert.ok(find(".journal-head .outline")));
+    find(".journal-head .outline").click();
+    await waitFor(t, () => assert.ok(find(".slip-reminder input")));
+    if (backdate) {
+      const date = find(".date-label input");
+      Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(date),
+        "value",
+      ).set.call(date, "2022-04-09");
+      date.dispatchEvent(event("input"));
+      await waitFor(t, () => assert.ok(!find(".slip-reminder input")));
+    } else {
+      const check = find(".slip-reminder input");
+      check.checked = false;
+      check.click();
+      await waitFor(t, () =>
+        assert.match(find(".slip-reminder").textContent, /留到下次/),
+      );
+    }
+    find(".footer").closest("form").dispatchEvent(event("submit"));
+    await waitFor(t, () => assert.ok(find(".slip-edit")));
+    const data = JSON.parse(values.get(personal));
+    assert.equal(data.rewatchSlips[147], "留意配乐");
+    assert.equal(data.local.length, backdate ? 2 : 3);
+    assert.equal(data.local[0].rewatchSlip, undefined);
+  }
+});
+
 test("late injection blocks only the 404 countdown, not normal navigation", async (t) => {
   const browserNav = new EventTarget();
   const page = tab(t, "/framebound", {
@@ -867,6 +1005,7 @@ test("补完计划 opens the complete trilogy and links to either a viewing or a
       seen ? "爱在黎明破晓前" : "爱在午夜希腊时",
     );
     assert.match(dialog.textContent, seen ? /看过 2 次/ : /还没看过/);
+    assert.equal(!!dialog.querySelector(".slip-add"), seen);
     if (seen)
       assert.match(
         dialog.querySelector('.timeline [aria-current="true"]').textContent,

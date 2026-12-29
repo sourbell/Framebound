@@ -216,6 +216,7 @@ export function Hero({
   subject,
   readSynopsis,
   entries,
+  rewatchSlip,
   wished,
   marking,
   onWish,
@@ -302,7 +303,19 @@ export function Hero({
               )}
               <div className="watch-stats">
                 {programLink || <span>上次观看　{stamp(last.date)}</span>}
-                <button className="underline" onClick={() => open("film")}>
+                <button
+                  className="underline"
+                  onClick={() => open("film")}
+                  title={rewatchSlip ? "重看夹笺：" + rewatchSlip : undefined}
+                >
+                  {rewatchSlip && (
+                    <BookmarkSimple
+                      className="slip-mark"
+                      weight="fill"
+                      size={16}
+                      aria-label="有重看夹笺"
+                    />
+                  )}
                   看过 {entries.length} 次 <ArrowRight size={19} />
                 </button>
               </div>

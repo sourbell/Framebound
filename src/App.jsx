@@ -14,6 +14,7 @@ import {
   sample,
   label,
   filmFor,
+  setRewatchSlip,
 } from "./collection.js";
 import { pollIndex, polls } from "./polls.js";
 import { lastFilms } from "./lastFilm.js";
@@ -247,6 +248,7 @@ function Collection({ catalog }) {
       ? activeLibrary.memberHistory.get(panelFilm.memberKey)
       : activeLibrary.history.get(panelFilm.spine)) || [];
   const wishKey = filmKey(panelFilm);
+  const rewatchSlip = data.rewatchSlips?.[wishKey] ?? "";
   const wished = activeLibrary.wishes.includes(wishKey);
   const canMark = !!(installed && bridge?.mark && profile === "personal");
   const syncEnabled = data.markDouban !== false;
@@ -487,6 +489,10 @@ function Collection({ catalog }) {
       memberKey: typeof key === "string" ? key : undefined,
     });
   }
+  function startSlip(target) {
+    choose(target);
+    setPanel((current) => ({ ...current, writingSlip: true }));
+  }
   function markJob(interest, recordKey) {
     return {
       source,
@@ -593,6 +599,15 @@ function Collection({ catalog }) {
       );
     }
   }
+  function writeSlip(text, original) {
+    if (original !== rewatchSlip) {
+      notice("夹笺已在其他页面更新，请取消后重新编辑。");
+      return false;
+    }
+    if (!commit(setRewatchSlip(data, wishKey, text))) return false;
+    notice(!text ? "夹笺已移除" : original ? "夹笺已更新" : "已为下次重看夹好");
+    return true;
+  }
   function save(record, remove = false) {
     if (writing.current) {
       notice("正在同步上一条标记，请稍后保存。");
@@ -612,7 +627,10 @@ function Collection({ catalog }) {
       first && wished
         ? setWish(data, wishKey, false, linked?.id ?? subjectId)
         : data;
-    if (!commit({ ...next, local })) return;
+    // Move a slip only with its new viewing, never when editing a past note.
+    const archive = !remove && !panel.entry && !first && record.rewatchSlip;
+    const updated = archive ? setRewatchSlip(next, wishKey, "") : next;
+    if (!commit({ ...updated, local })) return;
     cancel();
     setMarkStatus(null);
     if (first && available && (panel.sync ?? syncEnabled)) {
@@ -624,11 +642,13 @@ function Collection({ catalog }) {
         ? "已删除本地记录"
         : panel.entry
           ? "札记已保存"
-          : panelEntries.length
-            ? "已追加一次重看"
-            : canMark
-              ? "初看已存到帧藏 · 未同步豆瓣"
-              : "已记入观影历程",
+          : archive
+            ? "已追加重看，夹笺已随本次记录归档"
+            : panelEntries.length
+              ? "已追加一次重看"
+              : canMark
+                ? "初看已存到帧藏 · 未同步豆瓣"
+                : "已记入观影历程",
     );
   }
   function changeProfile(mode, next) {
@@ -783,6 +803,8 @@ function Collection({ catalog }) {
         {journey ? (
           <Journey
             records={collection.records}
+            rewatchSlips={data.rewatchSlips}
+            startSlip={startSlip}
             index={index}
             demo={!personal}
             choose={choose}
@@ -805,6 +827,7 @@ function Collection({ catalog }) {
                 !panel && !room && !anniversary && !browsing && !search
               }
               entries={entries}
+              rewatchSlip={data.rewatchSlips?.[selected]}
               wished={pendingWishes.includes(selected)}
               marking={markStatus?.busy}
               onWish={wish}
@@ -979,6 +1002,8 @@ function Collection({ catalog }) {
               <Record
                 entry={panel.entry}
                 seen={panelEntries.length}
+                rewatchSlip={rewatchSlip}
+                lastDate={panelEntries[0]?.date}
                 film={panelFilm}
                 cancel={cancel}
                 save={save}
@@ -1009,6 +1034,12 @@ function Collection({ catalog }) {
                   panel.roomFilm ? undefined : directorLink(panelFilm)
                 }
                 entries={panelEntries}
+                rewatchSlip={rewatchSlip}
+                writeSlip={writeSlip}
+                writingSlip={panel.writingSlip}
+                setWritingSlip={(writingSlip) =>
+                  setPanel({ ...panel, writingSlip })
+                }
                 collection={activeLibrary}
                 programState={panel}
                 chooseMember={chooseMember}

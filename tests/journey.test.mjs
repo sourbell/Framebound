@@ -18,6 +18,7 @@ test("an empty diary has no placeholder year or viewings", () => {
     years: [],
     total: 0,
     films: 0,
+    slipCount: 0,
   });
 });
 
@@ -64,6 +65,35 @@ test("notes omit blank text and keep all eligible years available during a year 
   assert.equal(notes.films, 1);
   assert.deepEqual(buildJourney(records, "notes", "unknown").groups, [
     { year: "unknown", rows: [{ entry: records[4], ordinal: null }] },
+  ]);
+});
+
+test("a rewatch slip belongs only to the latest viewing, before year filtering", () => {
+  const slips = { 147: "  看楼梯间的光。 ", 2: " ", 52: "不在当前片单" };
+  const all = buildJourney(records, "all", "", slips);
+  assert.equal(all.slipCount, 1);
+  assert.equal(all.total, records.length);
+  assert.deepEqual(all.groups, buildJourney(records).groups);
+  const view = buildJourney(records, "slips", "", slips);
+  assert.deepEqual(view.years, ["2026"]);
+  assert.deepEqual(view.groups, [
+    {
+      year: "2026",
+      rows: [{ entry: records[0], ordinal: 3, slip: "看楼梯间的光。" }],
+    },
+  ]);
+  assert.equal(buildJourney(records, "slips", "2023", slips).total, 0);
+  assert.equal(buildJourney(records, "slips").total, 0);
+});
+
+test("undated and suite member slips use their own film identity, not their box", () => {
+  const member = { memberKey: "work:1999:Film", parentSpine: 147, date: "" };
+  const slips = { 147: "整套", [member.memberKey]: "单片" };
+  const view = buildJourney([...records, member], "slips", "unknown", slips);
+  assert.equal(view.slipCount, 2);
+  assert.deepEqual(view.years, ["2026", "unknown"]);
+  assert.deepEqual(view.groups, [
+    { year: "unknown", rows: [{ entry: member, ordinal: null, slip: "单片" }] },
   ]);
 });
 

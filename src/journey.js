@@ -1,6 +1,6 @@
 import { filmKey } from "./collection.js";
 
-export function buildJourney(records, filter = "all", year = "") {
+export function buildJourney(records, filter = "all", year = "", rewatchSlips) {
   // The library is newest first. Count down before filtering so each viewing
   // keeps its place in the film's history, even across years and on one day.
   const remaining = new Map();
@@ -12,12 +12,18 @@ export function buildJourney(records, filter = "all", year = "") {
   const groups = [];
   const years = new Set();
   const films = new Set();
+  const slipped = new Set();
   let total = 0;
   for (const entry of records) {
     const { date, note } = entry;
     const key = filmKey(entry);
     const ordinal = date ? remaining.get(key) : null;
     if (date) remaining.set(key, ordinal - 1);
+    // A slip belongs to the film, not to each viewing. Anchor it before
+    // filtering years so it can only appear in the most recent year.
+    const slip = !slipped.has(key) && rewatchSlips?.[key]?.trim();
+    if (slip) slipped.add(key);
+    if (filter === "slips" && !slip) continue;
     if (filter === "rewatch" && !(ordinal > 1)) continue;
     if (filter === "notes" && !note?.trim()) continue;
 
@@ -25,11 +31,19 @@ export function buildJourney(records, filter = "all", year = "") {
     years.add(y);
     if (year && y !== year) continue;
     if (groups.at(-1)?.year !== y) groups.push({ year: y, rows: [] });
-    groups.at(-1).rows.push({ entry, ordinal });
+    const row = { entry, ordinal };
+    if (filter === "slips") row.slip = slip;
+    groups.at(-1).rows.push(row);
     films.add(key);
     total++;
   }
-  return { groups, years: [...years], total, films: films.size };
+  return {
+    groups,
+    years: [...years],
+    total,
+    films: films.size,
+    slipCount: slipped.size,
+  };
 }
 
 export function buildAnniversaries(records, today) {
