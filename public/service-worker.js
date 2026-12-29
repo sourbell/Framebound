@@ -7,7 +7,8 @@ chrome.action.onClicked.addListener(() => {
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (
     sender.id !== chrome.runtime.id ||
-    sender.url !== chrome.runtime.getURL("index.html") ||
+    // A subject deep link changes only the fragment, never the document.
+    sender.url?.split("#", 1)[0] !== chrome.runtime.getURL("index.html") ||
     !sender.tab ||
     !(sender.frameId > 0) ||
     message?.channel !== "criterion:sync"

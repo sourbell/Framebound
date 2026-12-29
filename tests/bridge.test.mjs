@@ -257,12 +257,53 @@ both("global navigation adds a single independent shortcut immediately after 豆
   assert.deepEqual(calls, []);
 });
 
+const details = '<div id="content"><div class="article"><div class="subject">' +
+  '<div id="info">电影资料</div><div id="rating-trend"></div></div></div></div>';
+
+both("subject imprints link exact public ranks and the diary without reading any account", run => {
+  const { document, calls, stream } = run([], "/subject/1291557/?from=search", details);
+  const imprint = document.querySelector("[data-framebound-imprint]");
+  assert.equal(imprint.previousElementSibling.id, "info");
+  assert.equal(imprint.nextElementSibling.id, "rating-trend");
+  const links = [...imprint.querySelectorAll("a")];
+  assert.deepEqual(links.map(a => a.href), [
+    "diary", "criterion", "bfi-2022-critics", "bfi-2022-directors", "tspdt-1000",
+  ].map(source => origin + "/framebound#subject/1291557/" + source));
+  assert.ok(links.every(a => a.target === "_blank" && a.rel.includes("noopener")));
+  assert.deepEqual(links.slice(1).map(a => a.querySelector("b").firstChild.textContent),
+    ["#147", "#5", "#9", "#17"]);
+  assert.match(links[3].title, /BFI 2022 导演榜 并列 #9/);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(stream, []);
+});
+
+test("imprints are unique, scoped to matched titles and don't give a box spine to a member", () => {
+  const member = run([], "/subject/1307914", details, ["extension", "userscript"]);
+  const imprints = member.document.querySelectorAll("[data-framebound-imprint]");
+  assert.equal(imprints.length, 1);
+  assert.match(imprints[0].querySelector("nav").textContent, /CC 套装#1159/);
+  assert.equal(imprints[0].querySelectorAll("a").length, 2);
+  for (const path of ["/subject/9999999999/", "/subject/1291557/comments", "/subject/1291557/photos/", "/"]) {
+    assert.equal(run([], path, details).document.querySelector("[data-framebound-imprint]"), null);
+  }
+});
+
+test("the host passes only a validated public subject fragment to the packaged frame", () => {
+  for (const hash of ["#subject/1291557/diary", "#subject/1307914/criterion", "#subject/1291557/bfi-2022-directors"]) {
+    const { document } = run([], "/framebound?foo=bar" + hash);
+    assert.equal(document.querySelector("iframe").src, base + "index.html" + hash);
+  }
+  for (const hash of ["#subject/1291557/mark", "#subject/0/diary", "#subject/1291557/diary?auto=1", "#subject/12/diary/extra"])
+    assert.equal(run([], "/framebound" + hash).document.querySelector("iframe").src, base + "index.html");
+});
+
 test("bridge is absent on localhost, and only the packaged frame can request records", async () => {
   const window = {};
   vm.runInNewContext(frame, { window, location: { protocol: "http:" } });
   assert.equal(window.criterionBridge, undefined);
   const { post, calls } = run();
-  for (const override of [{ url: origin + "/" }, { frameId: 0 }, { id: "unknown" }]) {
+  for (const override of [{ url: origin + "/" }, { frameId: 0 }, { id: "unknown" },
+    { url: base + "other.html#subject/1291557/diary" }, { url: base + "index.html?other#subject/1291557/diary" }]) {
     assert.equal(await post({ channel: "criterion:sync", operation: "identity" }, { ...source, ...override }), undefined);
   }
   assert.deepEqual(calls, []);
@@ -271,6 +312,14 @@ test("bridge is absent on localhost, and only the packaged frame can request rec
 const summary = '<div id="link-report-intra" class="indent">' +
   '<span property="v:summary">\n　　第一段 &amp; 两位主角。 <br/>　　第二段。' +
   '<script>unsafe()</script><a class="copyright">©豆瓣</a></span></div>';
+
+test("the packaged frame on a subject link can still load the film synopsis", async () => {
+  const { post, calls } = run([me + summary]);
+  const reply = await post({ channel: "criterion:sync", operation: "synopsis", id: "1291557" },
+    { ...source, url: source.url + "#subject/1291557/criterion" });
+  assert.equal(reply.value, "第一段 & 两位主角。\n第二段。");
+  assert.deepEqual(calls, ["/subject/1291557/"]);
+});
 
 both("synopsis requests only a numeric subject id and returns just the complete plain text", async (run) => {
   const { api, calls } = run([

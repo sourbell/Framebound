@@ -23,7 +23,7 @@ function guardCountdown() {
 }
 
 // The build puts renderFramebound and this bootstrap in one private closure.
-// Ordinary movie pages only need the navigation link.
+// Ordinary movie pages get just the navigation link and public list imprints.
 mountDouban("帧藏 · Framebound", (client) => {
   const countdown = document.getElementById("f3s");
   document.open();

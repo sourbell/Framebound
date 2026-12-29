@@ -1,4 +1,5 @@
 import { mark } from "./douban-mark.js";
+import { addImprint } from "./imprint.js";
 
 const origin = "https://movie.douban.com";
 
@@ -36,9 +37,13 @@ export function routeDouban(name, mount) {
       if (market) market.after(item);
       else target.append(item);
     };
+    const decorate = () => {
+      addLink();
+      addImprint();
+    };
     if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", addLink, { once: true });
-    } else addLink();
+      document.addEventListener("DOMContentLoaded", decorate, { once: true });
+    } else decorate();
     return;
   }
 

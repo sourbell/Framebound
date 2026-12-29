@@ -1,0 +1,126 @@
+/* Scoped to a single insert; keep Douban's poster/info floats and controls. */
+[data-framebound-imprint] {
+  clear: both;
+  padding: 12px 0;
+  color: #382d25;
+  font:
+    13px/1.4 "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+}
+[data-framebound-imprint] nav {
+  display: block;
+  border: 1px solid #e5dbce;
+  border-radius: 4px;
+  background: #fcfaf6;
+}
+[data-framebound-imprint] nav > div {
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  gap: 7px;
+}
+[data-framebound-imprint] nav strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+[data-framebound-imprint] nav strong::before {
+  content: "";
+  width: 21px;
+  height: 19px;
+  background:
+    repeating-linear-gradient(#36241e 0 2px, transparent 2px 4px) 54% center/2px
+      14px no-repeat,
+    radial-gradient(circle at 56% 50%, #e3c89f 52%, transparent 56%),
+    radial-gradient(circle at 41% 50%, #aa4023 51%, transparent 55%);
+}
+[data-framebound-imprint] nav em {
+  font:
+    15px/1 Georgia,
+    serif;
+  color: #776353;
+}
+[data-framebound-imprint] nav a {
+  display: flex;
+  text-decoration: none;
+  color: inherit;
+  background: none;
+  white-space: nowrap;
+}
+[data-framebound-imprint] nav div:first-child a {
+  color: #9a4424;
+  margin-left: auto;
+  font-size: 12px;
+}
+[data-framebound-imprint] nav div + div {
+  align-items: stretch;
+  gap: 0;
+  border-top: 1px solid #e9dfd3;
+  padding: 0;
+  flex-wrap: wrap;
+}
+[data-framebound-imprint] nav div + div a {
+  flex: 1 1 auto;
+  flex-direction: column;
+  padding: 8px 12px;
+  gap: 3px;
+  transition: background 0.15s;
+}
+[data-framebound-imprint] nav div + div a + a {
+  border-left: 1px solid #e9dfd3;
+}
+[data-framebound-imprint] nav span {
+  color: #69584a;
+  font-size: 12px;
+}
+[data-framebound-imprint] nav small {
+  font:
+    11px/1 Arial,
+    sans-serif;
+  margin-left: 4px;
+  color: #796751;
+}
+[data-framebound-imprint] nav b {
+  font:
+    22px/1.1 Georgia,
+    serif;
+}
+[data-framebound-imprint] nav a:is(:hover, :focus-visible) {
+  color: #ad431d;
+  background: #f5ebdc;
+}
+[data-framebound-imprint] nav a:focus-visible {
+  outline: 2px solid #ad431d;
+  outline-offset: -2px;
+}
+
+/* Most films have just one destination. Keep those to one line. */
+[data-framebound-imprint] nav:has(a:only-child) {
+  display: flex;
+  align-items: center;
+  padding-inline: 12px;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+[data-framebound-imprint] nav:has(a:only-child) > div {
+  display: contents;
+}
+[data-framebound-imprint] nav:has(a:only-child) div:first-child a {
+  order: 1;
+  padding-block: 12px;
+}
+[data-framebound-imprint] nav div + div a:only-child {
+  flex: 0 1 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  margin-left: 6px;
+  border-left: 1px solid #e9dfd3;
+}
+[data-framebound-imprint] nav a:only-child b {
+  font-size: 20px;
+}

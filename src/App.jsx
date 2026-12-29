@@ -17,6 +17,7 @@ import {
   setRewatchSlip,
 } from "./collection.js";
 import { pollIndex, polls } from "./polls.js";
+import { imprintTarget } from "./imprintTarget.js";
 import { lastFilms } from "./lastFilm.js";
 import { CollectionPicker } from "./CollectionPicker.jsx";
 import { Hero, Atlas, external } from "./Film.jsx";
@@ -125,17 +126,20 @@ export function App() {
 }
 
 function Collection({ catalog }) {
-  const [source, setSource] = useState(() => {
-    if (!installed && new URLSearchParams(location.search).has("spine"))
-      return "criterion";
-    const last = storage("catalogueSource", () => "criterion");
-    return typeof last === "string" && Object.hasOwn(polls, last)
-      ? last
-      : "criterion";
-  });
-  const poll = polls[source];
   const ccIndex = useMemo(() => indexCatalog(catalog), [catalog]);
   const directors = useMemo(() => directorIndex(ccIndex), [ccIndex]);
+  const [launch] = useState(() => {
+    if (!installed && new URLSearchParams(location.search).has("spine"))
+      return { source: "criterion" };
+    const last = storage("catalogueSource", () => "criterion");
+    const source =
+      typeof last === "string" && Object.hasOwn(polls, last)
+        ? last
+        : "criterion";
+    return imprintTarget(location.hash, source, directors.index) ?? { source };
+  });
+  const [source, setSource] = useState(launch.source);
+  const poll = polls[source];
   const index = useMemo(
     () => (poll ? pollIndex(poll, ccIndex) : ccIndex),
     [poll, ccIndex],
@@ -164,6 +168,7 @@ function Collection({ catalog }) {
   // Keep only the film position in this tab. Never persist a write request
   // or put an account, diary data or pending action in the Douban URL.
   const [resume] = useState(() => {
+    if (launch.id) return index.byId.get(launch.id);
     if (!installed || !tab) return;
     try {
       const saved = JSON.parse(tab.getItem(returnFilm));
@@ -194,6 +199,8 @@ function Collection({ catalog }) {
     }
   }, []);
   const [selection, setSelection] = useState(() => {
+    if (!poll && launch.id && resume?.parentSpine)
+      return { criterion: resume.parentSpine };
     if (resume && !resume.roomFilm) return { [source]: filmKey(resume) };
     // Local preview links open a specific edition without writing to the diary.
     if (!installed) {
@@ -216,7 +223,9 @@ function Collection({ catalog }) {
       ? { view: "film", roomFilm: resume.roomFilm }
       : !poll && resume?.memberKey
         ? { view: "film", memberKey: resume.memberKey }
-        : null,
+        : launch.diary && resume
+          ? { view: "film" }
+          : null,
   );
   const [room, setRoom] = useState(() =>
     resume?.roomFilm && !resume.anniversary ? { film: resume.roomFilm } : null,

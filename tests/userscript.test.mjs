@@ -205,6 +205,86 @@ test("a normal movie page only gets one link after 豆品, never the application
   assert.deepEqual(page.pageStorage, []);
 });
 
+test("帧藏印记 opens the right shelf, poster and diary without changing the preferred list", async (t) => {
+  const library = JSON.stringify({
+    local: [{ key: "seen", spine: 147, date: "2024-05-19", note: "旧时光" }],
+    synced: [],
+    wishes: [],
+    bindings: {},
+  });
+  const source = "afterimage.v1.catalogueSource";
+  const values = new Map([
+    [personal, library],
+    [source, JSON.stringify("bfi-2022-directors")],
+    ["afterimage.v1.catalogLayout", "wall"],
+  ]);
+  const open = async (link, title, shelf) => {
+    const { document, navigation } = await readyTab(
+      t,
+      values,
+      signedIn,
+      "/framebound#subject/" + link,
+    );
+    const find = (selector) => document.querySelector(selector);
+    assert.ok(find(".feature").textContent.includes(title));
+    assert.ok(
+      find(".rail .current").getAttribute("aria-label").startsWith(shelf),
+    );
+    assert.ok(
+      find('.poster-tile[aria-current="true"]').textContent.includes(title),
+    );
+    assert.equal(values.get(personal), library);
+    assert.equal(values.get(source), JSON.stringify("bfi-2022-directors"));
+    assert.deepEqual(navigation, []);
+    return find;
+  };
+  const cc = await open("1291557/criterion", "花样年华", "#0147 ");
+  assert.equal(cc("dialog"), null);
+  const critics = await open(
+    "1291557/bfi-2022-critics",
+    "花样年华",
+    "第 5 名 ",
+  );
+  assert.equal(critics("dialog"), null);
+  const diary = await open("1291557/diary", "花样年华", "并列第 9 名 ");
+  assert.match(diary("dialog .timeline").textContent, /旧时光/);
+  const member = await open("1307914/criterion", "无间道三部曲", "#1159 ");
+  assert.ok(member('dialog[aria-label="无间道"]'));
+  const external = await open("1292348/diary", "洛城机密", "第 1000 名 ");
+  assert.ok(external('dialog[aria-label="洛城机密"]'));
+});
+
+test("帧藏印记 ignores unknown subjects, mismatched lists and malformed links", async (t) => {
+  const values = new Map([
+    [
+      personal,
+      JSON.stringify({
+        local: [{ key: "normal", spine: 1317, date: "2024-02-10" }],
+        synced: [],
+        wishes: [],
+        bindings: {},
+      }),
+    ],
+  ]);
+  for (const link of [
+    "9999999999/diary",
+    "1292348/criterion",
+    "1291557/diary/extra",
+  ]) {
+    const { document } = await readyTab(
+      t,
+      values,
+      signedIn,
+      "/framebound#subject/" + link,
+    );
+    assert.match(
+      document.querySelector(".rail .current").getAttribute("aria-label"),
+      /^#1317 /,
+    );
+    assert.equal(document.querySelector("dialog"), null);
+  }
+});
+
 test("foreign origins, subframes and an existing extension frame are left alone", (t) => {
   for (const page of [
     tab(t, "https://example.org/framebound"),

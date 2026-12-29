@@ -30,6 +30,7 @@ import { writeTarget } from "../src/doubanSync.js";
 import { playerLinks } from "../src/players.js";
 import { polls, pollIndex, filterPoll, filmLocations } from "../src/polls.js";
 import { lastFilms } from "../src/lastFilm.js";
+import { buildImprints } from "../tools/build-imprints.mjs";
 
 const cc = indexCatalog(catalog);
 const critics = polls["bfi-2022-critics"];
@@ -44,6 +45,47 @@ const db = { ...blank(), synced: [row(love), row(vertigo), row(jetee)] };
 const directors = polls["bfi-2022-directors"];
 const directorsIndex = pollIndex(directors, cc);
 const thousand = pollIndex(polls["tspdt-1000"], cc);
+
+test("帧藏印记 use exact Douban subjects, canonical boxes and published ties", () => {
+  const imprints = buildImprints(catalog);
+  assert.deepEqual(imprints["1291557"], [147, 5, -9, 17]); // 花样年华
+  for (const id of ["1307914", "1307106", "1307694"])
+    assert.deepEqual(imprints[id], [-1159, 0, 0, 0]); // 无间道三部曲
+  assert.deepEqual(imprints["1306626"], [-387, -67, -35, 94]); // 堤
+  assert.deepEqual(imprints["1297294"], [0, 2, -6, 2]); // 迷魂记
+  assert.deepEqual(imprints["1292348"], [0, 0, 0, 1000]); // 洛城机密
+  for (const id of ["1309215", "3012443", "1297424", "1299633"])
+    assert.equal(imprints[id], undefined);
+
+  const lists = [cc, poll, directorsIndex, thousand];
+  const ids = new Set(lists.flatMap((index) => [...index.byId.keys()]));
+  assert.equal(Object.keys(imprints).length, ids.size);
+  for (const id of ids) {
+    const row = imprints[id];
+    assert.ok(row?.length === 4 && row.every(Number.isInteger), id);
+    for (const [i, index] of lists.entries()) {
+      const film = index.byId.get(id);
+      if (!film) assert.equal(row[i], 0, id);
+      else if (!i) assert.equal(row[i], film.spine ?? -film.parentSpine, id);
+      else {
+        assert.equal(Math.abs(row[i]), film.poll.rank, id);
+        assert.equal(row[i] < 0, film.poll.tied, id);
+      }
+    }
+  }
+});
+
+test("帧藏印记 omit ambiguous subjects, boxes and invalid IDs", () => {
+  const imprints = buildImprints([
+    ...catalog,
+    // A second work claiming this ID must suppress it even across all polls.
+    { spine: 9001, title: "Another film", douban: "1291557" },
+    { spine: 9002, title: "Box", kind: "set", douban: "999998" },
+    { spine: 9003, title: "Invalid", douban: "999999/path" },
+  ]);
+  for (const id of ["1291557", "999998", "999999/path"])
+    assert.equal(imprints[id], undefined);
+});
 
 // Synthetic scores for the first three works; never rely on a local snapshot.
 function pollWithScores(index) {

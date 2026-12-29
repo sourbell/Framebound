@@ -1,7 +1,9 @@
 import { createDoubanHandler, routeDouban } from "./douban-client.js";
+import { parseImprint } from "./imprintLink.js";
 
 const name = chrome.runtime.getManifest().name;
 routeDouban(name, () => {
+  const target = parseImprint(location.hash) ? location.hash : "";
   // Replace Douban's redirecting 404 before its scripts run. Aborting the
   // navigation at document_start can leave the tab waiting for its first paint.
   // Complete a new, static document stream; keep all personal UI in the frame.
@@ -17,7 +19,7 @@ routeDouban(name, () => {
   frame.title = document.title;
   frame.allow = "clipboard-write 'src'";
   frame.style.cssText = "display:block;border:0;width:100%;height:100vh";
-  frame.src = chrome.runtime.getURL("index.html");
+  frame.src = chrome.runtime.getURL("index.html") + target;
   document.body.append(frame);
   // The host document is otherwise empty. Route the first arrow key into
   // the atlas without waiting for a mouse click, only on /framebound.
