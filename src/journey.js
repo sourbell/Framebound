@@ -6,7 +6,8 @@ export function buildJourney(records, filter = "all", year = "", rewatchSlips) {
   const remaining = new Map();
   for (const entry of records) {
     const key = filmKey(entry);
-    if (entry.date) remaining.set(key, (remaining.get(key) ?? 0) + 1);
+    if (entry.date || entry.undatedFirst)
+      remaining.set(key, (remaining.get(key) ?? 0) + 1);
   }
 
   const groups = [];
@@ -17,8 +18,8 @@ export function buildJourney(records, filter = "all", year = "", rewatchSlips) {
   for (const entry of records) {
     const { date, note } = entry;
     const key = filmKey(entry);
-    const ordinal = date ? remaining.get(key) : null;
-    if (date) remaining.set(key, ordinal - 1);
+    const ordinal = date || entry.undatedFirst ? remaining.get(key) : null;
+    if (ordinal) remaining.set(key, ordinal - 1);
     // A slip belongs to the film, not to each viewing. Anchor it before
     // filtering years so it can only appear in the most recent year.
     const slip = !slipped.has(key) && rewatchSlips?.[key]?.trim();
@@ -48,7 +49,8 @@ export function buildJourney(records, filter = "all", year = "", rewatchSlips) {
 
 export function buildAnniversaries(records, today) {
   const year = today.slice(0, 4);
-  const valid = records.filter(({ date }) => {
+  const valid = records.filter(({ date, undatedFirst }) => {
+    if (undatedFirst) return true;
     if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date))
       return false;
     if (date.startsWith("0000") || date.slice(0, 4) >= year) return false;
@@ -62,6 +64,7 @@ export function buildAnniversaries(records, today) {
   // viewings on the selected anniversary. The source is already newest first.
   for (const group of buildJourney(valid).groups) {
     for (const row of group.rows) {
+      if (!row.entry.date) continue;
       const md = row.entry.date.slice(5);
       if (!days.has(md)) days.set(md, []);
       days.get(md).push(row);

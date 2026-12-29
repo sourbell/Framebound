@@ -37,7 +37,9 @@ import { createDoubanClient } from "./douban-client.js";
       // A refreshed iframe can still be talking to the previous content
       // script until the unpacked extension itself has been reloaded.
       if (
-        ["synopsis", "wishPage", "mark"].includes(operation) &&
+        ["synopsis", "wishPage", "mark", "readReview", "writeReview"].includes(
+          operation,
+        ) &&
         response.error.includes("未能识别豆瓣「看过」页面")
       ) {
         error.code = "reload";

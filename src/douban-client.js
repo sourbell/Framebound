@@ -1,5 +1,6 @@
-import { mark } from "./douban-mark.js";
+import { mark, review } from "./douban-mark.js";
 import { addImprint } from "./imprint.js";
+import { parseJournal } from "./reviewText.js";
 
 const origin = "https://movie.douban.com";
 
@@ -107,6 +108,24 @@ export function createDoubanClient(rpc) {
     }
   }
 
+  function write(operation, fields) {
+    return exclusive(() => {
+      const submit = () => rpc(operation, fields);
+      // Both operations update the same interest form, even across tabs.
+      return globalThis.navigator?.locks
+        ? navigator.locks.request(
+            "frame:mark:" + fields.id,
+            { ifAvailable: true },
+            (lock) => {
+              if (!lock)
+                throw new Error("另一页正在标记这部影片，请稍后核对。");
+              return submit();
+            },
+          )
+        : submit();
+    });
+  }
+
   async function syncLists(slug, onProgress, signal, both) {
     signal?.throwIfAborted();
     const request = crypto.randomUUID();
@@ -183,22 +202,10 @@ export function createDoubanClient(rpc) {
       exclusive(() => syncLists(slug, onProgress, signal, false)),
     syncAll: (slug, onProgress, signal) =>
       exclusive(() => syncLists(slug, onProgress, signal, true)),
-    mark: (slug, id, interest) =>
-      exclusive(() => {
-        const submit = () => rpc("mark", { slug, id, interest });
-        // Serialise changes across archive tabs as well as within this frame.
-        return globalThis.navigator?.locks
-          ? navigator.locks.request(
-              "frame:mark:" + id,
-              { ifAvailable: true },
-              (lock) => {
-                if (!lock)
-                  throw new Error("另一页正在标记这部影片，请稍后核对。");
-                return submit();
-              },
-            )
-          : submit();
-      }),
+    mark: (slug, id, interest) => write("mark", { slug, id, interest }),
+    readReview: (slug, id) => exclusive(() => rpc("readReview", { slug, id })),
+    writeReview: (slug, id, expected, comment, confirmPublic) =>
+      write("writeReview", { slug, id, expected, comment, confirmPublic }),
   });
 }
 
@@ -369,7 +376,7 @@ export function createDoubanHandler() {
     return mineOwner(await read("/mine", signal));
   }
 
-  function parseFilm(item, invalid) {
+  function parseFilm(item, invalid, list) {
     const link = item.querySelector(".title a");
     const subject = new URL(link?.getAttribute("href") || "", origin);
     const id = /^\/subject\/([1-9]\d{0,13})\/?$/.exec(subject.pathname)?.[1];
@@ -389,6 +396,18 @@ export function createDoubanHandler() {
     // pagination, the final count and subsequent manual matching stay intact.
     const film = { id, title, date: date ?? "", aliases: names };
     if (year) film.year = Number(year);
+    const comment = list === "collect" && item.querySelector(".comment");
+    if (comment) {
+      // Keep line boundaries, including on pages that render a newline as
+      // <br> followed by a literal newline. Decode entities only via the DOM.
+      for (const br of comment.querySelectorAll("br")) {
+        br.replaceWith(/^[\r\n]/.test(br.nextSibling?.nodeValue) ? "" : "\n");
+      }
+      const journal = parseJournal(comment.textContent);
+      if (journal === null) film.rewatchInvalid = true;
+      if (journal?.firstNote) film.firstNote = journal.firstNote;
+      if (journal?.rewatches.length) film.rewatches = journal.rewatches;
+    }
     return film;
   }
 
@@ -410,7 +429,7 @@ export function createDoubanHandler() {
     const grid =
       doc.querySelector(".grid-view") || doc.querySelector("#content .article");
     const films = Array.from(grid?.querySelectorAll(".item") || [], (item) =>
-      parseFilm(item, invalid),
+      parseFilm(item, invalid, list),
     );
     const count = clean(doc.querySelector("h1")).match(
       /[（(]\s*([\d,]+)\s*[)）]\s*$/,
@@ -468,6 +487,14 @@ export function createDoubanHandler() {
           { slug, id: message.id, interest: message.interest },
           { read, identity, account, signal: controller.signal },
         );
+      }
+      if (operation === "readReview" || operation === "writeReview") {
+        return await review(message, {
+          read,
+          identity,
+          account,
+          signal: controller.signal,
+        });
       }
       if (
         !["page", "wishPage"].includes(operation) ||

@@ -32,6 +32,7 @@ export function DataPanel({
   collection,
   catalog,
   index,
+  archiveIndex,
   commit,
   bridge,
   firstSync,
@@ -92,16 +93,19 @@ export function DataPanel({
   }, [bridge, checkAttempt, active]);
   const summarize = (rows, wishes) => {
     const next = wishes
-      ? withDoubanLists(data, rows, wishes, account)
+      ? withDoubanLists(data, rows, wishes, account, archiveIndex)
       : { ...data, synced: rows };
     const info = library(next, index);
     return {
       rows,
       wishes,
+      firstNotes: rows.filter((row) => row.firstNote).length,
+      rewatches: rows.reduce((n, row) => n + (row.rewatches?.length ?? 0), 0),
+      damaged: rows.filter((row) => row.rewatchInvalid).length,
       wishMatches: info.matchedWishes.length,
       matches: info.matched.length,
       parts: info.matched.filter((r) => r.memberKey).length,
-      undated: rows.filter((row) => !row.date).length,
+      undated: rows.filter((row) => !row.date && !row.firstNote?.date).length,
       count: info.history.size + (poll ? info.memberHistory.size : 0),
     };
   };
@@ -291,7 +295,7 @@ export function DataPanel({
       <p>
         {personal
           ? bridge
-            ? "从豆瓣导入「看过」和「想看」。重看和私人札记只保存在当前浏览器。"
+            ? "同步时也会从豆瓣「看过」的短评中恢复初看札记和重看记录。未写入的札记和夹笺只保存在本机。"
             : "个人记录只保存在当前浏览器。"
           : "本页的观看日期和札记是示例。切换到个人片库后，示例不会计入你的覆盖。"}
       </p>
@@ -378,6 +382,18 @@ export function DataPanel({
               条记录未提供观看日期，已保留为「日期未知」，不计入月份筛选。
             </p>
           )}
+          {(pending.firstNotes > 0 || pending.rewatches > 0) && (
+            <p>
+              从豆瓣短评识别到 {pending.firstNotes} 条初看记录、
+              {pending.rewatches} 次重看。合并时保留本机编辑。
+            </p>
+          )}
+          {pending.damaged > 0 && (
+            <p role="alert">
+              {pending.damaged}{" "}
+              部影片的札记格式不明确，已跳过这些札记，保留原有记录。
+            </p>
+          )}
           {(data.synced.length > 0 || wishTotal > 0) && (
             <p>确认将更新上次同步的列表。你的手动记录和札记会保留。</p>
           )}
@@ -407,6 +423,7 @@ export function DataPanel({
                         pending.rows,
                         pending.wishes,
                         account,
+                        archiveIndex,
                       )
                     : {
                         ...data,

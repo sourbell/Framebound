@@ -1,5 +1,7 @@
-// The form's session context and the viewer's comments/ratings never
-// leave the same-origin handler.
+import { validReviewUpdate } from "./reviewText.js";
+
+// The edit form, session context, ratings and tags stay in this handler.
+// Only an explicit review preview exposes the current text to the archive.
 const origin = "https://movie.douban.com";
 const invalid = () => new Error("豆瓣标记表单已变化，请到豆瓣条目核对。");
 const conflict = () =>
@@ -80,6 +82,8 @@ async function inspect(path, signal) {
   return {
     status,
     privateMark: privacy.hasAttribute("checked"),
+    form,
+    tags: result.tags,
     extras:
       result.tags.length > 0 ||
       !!form.querySelector('[name="tags"]')?.getAttribute("value")?.trim() ||
@@ -121,22 +125,21 @@ function formKey(doc, id, status, interest) {
   return link.searchParams.get("ck");
 }
 
-export async function mark(
-  { slug, id, interest },
+async function withInterest(
+  { slug, id },
   { read, identity, account, signal },
+  handle,
 ) {
   if (
     typeof slug !== "string" ||
     !/^[a-zA-Z0-9_.-]+$/.test(slug) ||
     typeof id !== "string" ||
-    !/^[1-9]\d{0,13}$/.test(id) ||
-    !["wish", "collect", "unwish"].includes(interest)
+    !/^[1-9]\d{0,13}$/.test(id)
   )
     throw new Error("豆瓣账号、条目编号或标记无效。");
   const timeout = AbortSignal.any([signal, AbortSignal.timeout(25000)]);
   const path = "/j/subject/" + id + "/interest";
   const subject = "/subject/" + id + "/";
-  const target = interest === "unwish" ? "" : interest;
   const wrongUser = () => new Error("豆瓣账号不符，请切回绑定账号再试。");
   try {
     const page = await read(subject, timeout, true);
@@ -145,35 +148,172 @@ export async function mark(
     const user = account(page.doc);
     if (user && user !== slug) throw wrongUser();
     if ((await identity(timeout)) !== slug) throw wrongUser();
-    const { status, extras } = await inspect(path, timeout);
-    if (status === target) return { interest, changed: false };
-    if (status === "collect" || extras || (!target && status !== "wish"))
-      throw conflict();
-    const ck = formKey(page.doc, id, status, interest);
-    if (!ck || ck.length > 128) throw invalid();
-    if (target) {
-      const result = await request(
-        path,
-        timeout,
-        new URLSearchParams({
-          ck,
-          interest: target,
-          private: "on",
-        }),
-      );
-      if (result?.r !== 0 && result?.r !== "0") throw unknown();
-    } else {
-      await request(subject + "remove", timeout, new URLSearchParams({ ck }));
-    }
-    const after = await inspect(path, timeout);
-    if (after.status !== target) throw unknown();
-    return {
-      interest,
-      changed: true,
-      ...(target && !after.privateMark && { privacyUnconfirmed: true }),
-    };
+    const current = await inspect(path, timeout);
+    return await handle({ doc: page.doc, current, path, subject, timeout });
   } catch (error) {
     if (timeout.aborted || error instanceof TypeError) throw unknown();
     throw error;
   }
+}
+
+export async function mark({ slug, id, interest }, context) {
+  if (!["wish", "collect", "unwish"].includes(interest))
+    throw new Error("豆瓣账号、条目编号或标记无效。");
+  const target = interest === "unwish" ? "" : interest;
+  return withInterest(
+    { slug, id },
+    context,
+    async ({ doc, current, path, subject, timeout }) => {
+      const { status, extras } = current;
+      if (status === target) return { interest, changed: false };
+      if (status === "collect" || extras || (!target && status !== "wish"))
+        throw conflict();
+      const ck = formKey(doc, id, status, interest);
+      if (!ck || ck.length > 128) throw invalid();
+      if (target) {
+        const result = await request(
+          path,
+          timeout,
+          new URLSearchParams({
+            ck,
+            interest: target,
+            private: "on",
+          }),
+        );
+        if (result?.r !== 0 && result?.r !== "0") throw unknown();
+      } else {
+        await request(subject + "remove", timeout, new URLSearchParams({ ck }));
+      }
+      const after = await inspect(path, timeout);
+      if (after.status !== target) throw unknown();
+      return {
+        interest,
+        changed: true,
+        ...(target && !after.privateMark && { privacyUnconfirmed: true }),
+      };
+    },
+  );
+}
+
+function reviewFields({ status, privateMark, form, tags }) {
+  if (status !== "collect")
+    throw new Error("请先在豆瓣标记「看过」，再写入观影札记。");
+  function field(name, selector) {
+    const nodes = form.querySelectorAll('[name="' + name + '"]');
+    if (
+      nodes.length !== 1 ||
+      !nodes[0].matches(selector) ||
+      nodes[0].hasAttribute("disabled")
+    )
+      throw invalid();
+    return nodes[0];
+  }
+  field("private", 'input[type="checkbox"]');
+  const textarea = field("comment", "textarea");
+  const max = textarea.getAttribute("maxlength");
+  const rating = field("rating", 'input[type="hidden"]').getAttribute("value");
+  const foldcollect = field("foldcollect", 'input[type="hidden"]').getAttribute(
+    "value",
+  );
+  const tagText = field("tags", 'input[type="text"]')
+    .getAttribute("value")
+    ?.trim();
+  if (
+    !/^[1-9]\d*$/.test(max) ||
+    !/^[1-5]?$/.test(rating) ||
+    !["F", "T"].includes(foldcollect)
+  )
+    throw invalid();
+  // The neutral form can leave the text input empty and hydrate it from
+  // result.tags. Never use my_tags or popular_tags (suggestions), or guess
+  // which selected tags are authoritative when both sources disagree.
+  if (
+    !tags.every((tag) => typeof tag === "string" && /^[^\s,，]+$/u.test(tag)) ||
+    (tagText &&
+      tags.length &&
+      tagText.split(/\s+/).join(" ") !== tags.join(" "))
+  )
+    throw new Error("无法确认豆瓣原标签，已保留原记录。");
+  return {
+    preview: {
+      comment: textarea.value.replace(/\r\n?/g, "\n"),
+      privateMark,
+      limit: Math.min(350, Number(max)),
+    },
+    rating,
+    foldcollect,
+    tags: tagText || tags.join(" "),
+  };
+}
+
+export async function review(
+  { operation, slug, id, expected, comment, confirmPublic },
+  context,
+) {
+  const writing = operation === "writeReview";
+  if (writing) {
+    if (
+      typeof expected?.comment !== "string" ||
+      typeof expected.privateMark !== "boolean" ||
+      !Number.isInteger(expected.limit) ||
+      expected.limit < 1 ||
+      expected.limit > 350 ||
+      typeof comment !== "string" ||
+      comment.length > expected.limit
+    )
+      throw new Error("短评或字数上限无效，请重新预览。");
+    if (comment === expected.comment)
+      return { changed: false, privateMark: expected.privateMark };
+    if (!validReviewUpdate(expected.comment, comment))
+      throw new Error(
+        "只能追加或更新帧藏观影札记，请保留原短评和已有观影日期。",
+      );
+    if (!expected.privateMark && confirmPublic !== true)
+      throw new Error("豆瓣短评是公开的，请再次确认后写入。");
+  }
+  return withInterest(
+    { slug, id },
+    context,
+    async ({ doc, current, path, timeout }) => {
+      const { preview, rating, foldcollect, tags } = reviewFields(current);
+      const ck = formKey(doc, id, "collect", "collect");
+      if (!ck || ck.length > 128) throw invalid();
+      if (!writing) return preview;
+      if (
+        preview.privateMark !== expected.privateMark ||
+        preview.limit !== expected.limit ||
+        preview.comment !== expected.comment
+      )
+        throw new Error("豆瓣短评或可见性已变化，请重新预览后再写入。");
+      // Allowlist only. Never serialize the whole form: share-shuo and
+      // share-sina may have been preselected by the site's preferences.
+      const body = new URLSearchParams({
+        ck,
+        interest: "collect",
+        rating,
+        foldcollect,
+        tags,
+        comment,
+      });
+      if (preview.privateMark) body.set("private", "on");
+      try {
+        const receipt = await request(path, timeout, body);
+        if (receipt?.r !== 0 && receipt?.r !== "0") throw unknown();
+        const after = reviewFields(await inspect(path, timeout));
+        if (
+          after.preview.comment !== comment ||
+          after.preview.privateMark !== preview.privateMark ||
+          after.rating !== rating ||
+          after.foldcollect !== foldcollect ||
+          after.tags !== tags
+        )
+          throw unknown();
+      } catch {
+        throw new Error(
+          "未确认豆瓣短评的最终状态，请先到豆瓣核对，不会自动重试。",
+        );
+      }
+      return { changed: true, privateMark: preview.privateMark };
+    },
+  );
 }

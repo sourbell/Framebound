@@ -87,6 +87,7 @@ function FilmLocations({ film, source, locate }) {
 
 export function Panel({
   children,
+  busy,
   close,
   title,
   film,
@@ -105,6 +106,7 @@ export function Panel({
   const dismiss = (
     <button
       className="close"
+      disabled={busy}
       onClick={parent ? dismissPanel : close}
       aria-label="关闭"
     >
@@ -201,6 +203,7 @@ export function Timeline({
   entries,
   rewatchSlip,
   writeSlip,
+  review,
   writingSlip,
   setWritingSlip,
   collection,
@@ -216,7 +219,9 @@ export function Timeline({
 }) {
   const current = useRef(null);
   const info = metadata(film);
-  const dated = entries.filter((entry) => entry.date).length;
+  const dated = entries.filter(
+    (entry) => entry.date || entry.undatedFirst,
+  ).length;
   useLayoutEffect(() => {
     // The parent dialog must be open before it can scroll to a past viewing.
     const frame = requestAnimationFrame(() =>
@@ -344,6 +349,11 @@ export function Timeline({
           </SlipText>
         </section>
       ) : null}
+      {review && !writingSlip && (
+        <button className="review-open" onClick={review} disabled={marking}>
+          <span>写入豆瓣短评</span> 预览观影札记 <ArrowRight size={16} />
+        </button>
+      )}
       <ol className="timeline">
         {entries.map((e, i) => {
           const active = e.key === currentKey;
@@ -356,12 +366,12 @@ export function Timeline({
               <time>
                 {stamp(e.date)}
                 <small>
-                  {!e.date
+                  {!e.date && !e.undatedFirst
                     ? "观看记录"
                     : dated - i === 1
                       ? "初看"
                       : "第 " + (dated - i) + " 次观看"}
-                  {e.source && " · 豆瓣"}
+                  {e.fromReview ? " · 豆瓣短评" : e.source && " · " + e.source}
                 </small>
               </time>
               <button
@@ -404,14 +414,18 @@ export function Record({
   remove,
   cancel,
   syncOption,
+  offerReview,
 }) {
   const [date, setDate] = useState(entry ? (entry.date ?? "") : day());
   const [type, setType] = useState(entry?.type || "一句话");
   const [note, setNote] = useState(entry?.note || "");
   const [confirm, setConfirm] = useState(false);
   const [archive, setArchive] = useState(true);
+  const [preview, setPreview] = useState(false);
   const reminder = entry ? entry.rewatchSlip : seen ? rewatchSlip : "";
   const backdated = lastDate && date < lastDate;
+  const canPreview =
+    offerReview && !!date && (entry ? entry.date === date : !backdated);
   const includeSlip = reminder && (entry || (archive && !backdated));
   const examples = {
     一句话: "散场时，你想起了什么？",
@@ -424,16 +438,25 @@ export function Record({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        save({
-          key: entry?.key || crypto.randomUUID(),
-          ...filmRef(film),
-          date,
-          type,
-          note: note.trim(),
-          ...(includeSlip && { rewatchSlip: reminder }),
-          created: entry?.created || Date.now(),
-          ...(entry?.source ? { source: entry.source, id: entry.id } : {}),
-        });
+        save(
+          {
+            key: entry?.key || crypto.randomUUID(),
+            ...filmRef(film),
+            date,
+            type,
+            note: note.trim(),
+            ...(entry &&
+            !entry.source &&
+            !note.trim() &&
+            (entry.note || entry.noteCleared)
+              ? { noteCleared: true }
+              : {}),
+            ...(includeSlip && { rewatchSlip: reminder }),
+            created: entry ? (entry.created ?? 0) : Date.now(),
+            ...(entry?.source ? { source: entry.source, id: entry.id } : {}),
+          },
+          canPreview && preview,
+        );
       }}
     >
       <div className="eyebrow">{editionLabel(film)}</div>
@@ -508,6 +531,23 @@ export function Record({
         onChange={(e) => setNote(e.target.value)}
       />
       {syncOption}
+      {offerReview && entry && !canPreview && (
+        <p className="hint">
+          {!date
+            ? "日期未知，札记只保存在帧藏。"
+            : "观看日期已修改。请先保存，再从影片详情核对豆瓣短评。"}
+        </p>
+      )}
+      {canPreview && (
+        <label className="review-after-save">
+          <input
+            type="checkbox"
+            checked={preview}
+            onChange={(e) => setPreview(e.target.checked)}
+          />
+          保存后预览豆瓣短评 <small>确认后才写入</small>
+        </label>
+      )}
       <div className="footer">
         {canDelete && (
           <button
@@ -523,13 +563,15 @@ export function Record({
           取消
         </button>
         <button className="primary" type="submit">
-          {entry?.note
-            ? "保存修改"
-            : note.trim()
-              ? "保存札记"
-              : includeSlip && !entry
-                ? "保存重看"
-                : "只记日期"}
+          {canPreview && preview
+            ? "保存并预览"
+            : entry?.note
+              ? "保存修改"
+              : note.trim()
+                ? "保存札记"
+                : includeSlip && !entry
+                  ? "保存重看"
+                  : "只记日期"}
         </button>
       </div>
     </form>

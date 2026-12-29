@@ -24,6 +24,8 @@ import { Hero, Atlas, external } from "./Film.jsx";
 import { PulledCase } from "./Sleeve.jsx";
 import { FilmIndex } from "./Index.jsx";
 import { Timeline, Record, Panel } from "./Diary.jsx";
+import { ReviewPanel } from "./ReviewPanel.jsx";
+import { journalRows } from "./reviewText.js";
 import { Tonight } from "./Tonight.jsx";
 import { DirectorLink, DirectorRoom } from "./DirectorRoom.jsx";
 import { directorIndex } from "./directors.js";
@@ -266,6 +268,7 @@ function Collection({ catalog }) {
     [data, activeLibrary, panelFilm],
   );
   const [markStatus, setMarkStatus] = useState(null);
+  const [reviewBusy, setReviewBusy] = useState(false);
   const writing = useRef(false);
   const available = canMark && !!subjectId && !!data.account;
   const localWish =
@@ -432,7 +435,8 @@ function Collection({ catalog }) {
       view,
       entry,
       roomFilm: panel?.roomFilm,
-      original: canMark && ["record", "wish"].includes(view) ? data : undefined,
+      original:
+        canMark && ["record", "note", "wish"].includes(view) ? data : undefined,
       pollFilm:
         panel?.pollFilm ??
         (poll
@@ -454,6 +458,7 @@ function Collection({ catalog }) {
     return <DirectorLink people={people} open={() => showDirector(target)} />;
   }
   function cancel() {
+    if (reviewBusy) return;
     if (panel?.parent) {
       if (!panel.parent.panel.roomFilm) select(panel.parent.spine);
       setPanel(panel.parent.panel);
@@ -617,7 +622,21 @@ function Collection({ catalog }) {
     notice(!text ? "夹笺已移除" : original ? "夹笺已更新" : "已为下次重看夹好");
     return true;
   }
-  function save(record, remove = false) {
+  function previewReview(original = data, preferredKey) {
+    setPanel({
+      view: "review",
+      roomFilm: panel.roomFilm,
+      pollFilm: panel.pollFilm,
+      memberKey: panel.memberKey,
+      original,
+      preferredKey,
+      from:
+        panel.view === "film"
+          ? panel
+          : (panel.from ?? { ...panel, view: "film", entry: undefined }),
+    });
+  }
+  function save(record, remove = false, preview = false) {
     if (writing.current) {
       notice("正在同步上一条标记，请稍后保存。");
       return;
@@ -639,9 +658,14 @@ function Collection({ catalog }) {
     // Move a slip only with its new viewing, never when editing a past note.
     const archive = !remove && !panel.entry && !first && record.rewatchSlip;
     const updated = archive ? setRewatchSlip(next, wishKey, "") : next;
-    if (!commit({ ...updated, local })) return;
-    cancel();
+    const stored = { ...updated, local };
+    if (!commit(stored)) return;
     setMarkStatus(null);
+    if (preview && !first && !remove && available) {
+      previewReview(stored, record.key);
+      return;
+    }
+    cancel();
     if (first && available && (panel.sync ?? syncEnabled)) {
       sendMark(markJob("collect", record.key));
       return;
@@ -938,6 +962,7 @@ function Collection({ catalog }) {
                   : label(panelFilm)
             }
             source={source}
+            busy={reviewBusy}
             returnTo={
               panel.roomFilm && (anniversary ? "那年的今天" : "导演放映室")
             }
@@ -955,7 +980,22 @@ function Collection({ catalog }) {
                 : null
             }
           >
-            {panel.view === "tonight" ? (
+            {panel.view === "review" ? (
+              <ReviewPanel
+                api={available ? bridge : null}
+                demo={!installed && !personal}
+                film={panelFilm}
+                account={data.account}
+                subjectId={subjectId}
+                rows={journalRows(panelEntries)}
+                preferredKey={panel.preferredKey}
+                stale={panel.original !== data}
+                busy={reviewBusy}
+                setBusy={setReviewBusy}
+                cancel={cancel}
+                unavailable={installed ? unavailable : "本地预览不会写入豆瓣。"}
+              />
+            ) : panel.view === "tonight" ? (
               <Tonight
                 index={index}
                 currentKey={selectedWork}
@@ -967,6 +1007,7 @@ function Collection({ catalog }) {
               <FullSynopsis entry={panel.entry} />
             ) : panel.view === "data" ? (
               <DataPanel
+                archiveIndex={directors.index}
                 bridge={bridge}
                 firstSync={firstSync}
                 syncControl={
@@ -1015,7 +1056,8 @@ function Collection({ catalog }) {
                 lastDate={panelEntries[0]?.date}
                 film={panelFilm}
                 cancel={cancel}
-                save={save}
+                save={(record, preview) => save(record, false, preview)}
+                offerReview={available && panelEntries.length > 0}
                 remove={(e) => save(e, true)}
                 syncOption={
                   canMark &&
@@ -1045,6 +1087,13 @@ function Collection({ catalog }) {
                 entries={panelEntries}
                 rewatchSlip={rewatchSlip}
                 writeSlip={writeSlip}
+                review={
+                  panelEntries.some((entry) => entry.date) &&
+                  !panelFilm.program &&
+                  (installed || !personal)
+                    ? () => previewReview()
+                    : undefined
+                }
                 writingSlip={panel.writingSlip}
                 setWritingSlip={(writingSlip) =>
                   setPanel({ ...panel, writingSlip })

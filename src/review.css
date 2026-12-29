@@ -1,0 +1,121 @@
+.review-open,
+.review-heading,
+.review-panel label,
+.review-after-save,
+.review-success {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  font-size: 0.89em;
+}
+.review-open {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 0.8em 0;
+  color: var(--dim);
+  border-top: 1px solid var(--line);
+  scroll-margin-top: 17em;
+}
+.review-open span {
+  margin-right: auto;
+  color: var(--ink);
+}
+.review-after-save {
+  margin-top: 0.9em;
+  flex-wrap: wrap;
+}
+.review-after-save small {
+  margin-left: auto;
+  color: var(--muted);
+}
+.review-panel input,
+.review-after-save input {
+  accent-color: #edbf83;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  cursor: pointer;
+}
+.review-panel label,
+.review-after-save {
+  cursor: pointer;
+}
+.review-heading {
+  justify-content: space-between;
+  margin: 1.3em 0 0.65em;
+  font-variant-numeric: tabular-nums;
+}
+.review-panel small,
+.review-heading label {
+  color: var(--dim);
+}
+.review-choices {
+  max-height: min(178px, 25vh);
+  border-block: 1px solid var(--line);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.review-heading strong small {
+  margin-left: 0.5em;
+  font-weight: 400;
+}
+.review-choices label {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  min-height: 44px;
+  padding-inline: 0.25em;
+  font-size: 0.85em;
+}
+.review-choices label:has(:checked) {
+  color: #efc891;
+}
+.review-choices label:has(:disabled) {
+  color: var(--muted);
+  cursor: default;
+}
+.review-choices span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.review-changes {
+  margin-top: 1em;
+}
+.review-changes p {
+  font-size: 0.86em;
+  margin: 0.35em 0;
+  overflow-wrap: anywhere;
+  color: var(--dim);
+}
+.review-preview {
+  background: #100e0c;
+  border-left: 2px solid #e9bf81;
+  white-space: pre-wrap;
+  padding: 0.9em 1em;
+  overflow-wrap: anywhere;
+  line-height: 1.85;
+  font-size: 0.9em;
+}
+.review-privacy {
+  margin-top: 1.1em;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.28em 0.5em;
+  align-items: center;
+  font-size: 0.92em;
+}
+.review-privacy small {
+  grid-column: 2;
+  line-height: 1.7;
+}
+.review-privacy.public {
+  color: #ff997e;
+}
+.review-panel .footer {
+  flex-wrap: wrap;
+  gap: 0.9em;
+}
+.review-panel .footer a {
+  font-size: 0.8em;
+  margin-right: auto;
+}

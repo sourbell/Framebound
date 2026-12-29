@@ -35,7 +35,10 @@ export const normalize = (s) =>
     .normalize("NFKD")
     .replace(/[^\p{L}\p{N}]/gu, "");
 export const recentFirst = (a, b) =>
-  b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0);
+  b.date.localeCompare(a.date) ||
+  Number(a.source === "豆瓣") - Number(b.source === "豆瓣") ||
+  (b.created || 0) - (a.created || 0) ||
+  Number(b.source === "豆瓣短评") - Number(a.source === "豆瓣短评");
 export const blank = () => ({
   local: [],
   wishes: [],
@@ -212,13 +215,115 @@ function matchedFilm(item, data, index) {
     : (index.members.get(override) ?? index.byNumber.get(override));
 }
 
+const firstDate = (item) => item.firstNote?.date || item.date || "";
+// Compact reviews do not carry a category. Default only when displaying a
+// note: treating the missing value as an explicit type during import would
+// prevent a match against an older, categorised note on the same day.
+const noteType = (row) => row.type ?? (row.note ? "一句话" : undefined);
+
+function sameNote(local, row) {
+  return row.note
+    ? (!row.type || !local.type || local.type === row.type) &&
+        local.note?.trim().replace(/[\n\r]+/g, " ") === row.note
+    : !local.note;
+}
+
+// Resolve a backup once, at import, against the whole archive (all four
+// lists). null means it was a distinct viewing, not a future local edit.
+export function linkRewatches(item, data, index) {
+  const film = matchedFilm(item, data, index);
+  if (!film) return item;
+  const candidates = data.local.filter(
+    (r) => !r.source && filmKey(r) === filmKey(film),
+  );
+  const date = firstDate(item);
+  const rewatches = (item.rewatches ?? []).map((r) => ({ ...r }));
+  const used = new Set(rewatches.map((r) => r.localKey));
+  let first = data.doubanRecords?.[item.id] ?? item.localFirst;
+  if (first === undefined) {
+    const sameDate = candidates.filter(
+      (r) => r.date === date && !used.has(r.key),
+    );
+    const repeats = rewatches.filter(
+      (r) => r.date === date && r.localKey === undefined,
+    );
+    const exact =
+      item.firstNote?.note &&
+      !repeats.some((r) => sameNote(r, item.firstNote)) &&
+      sameDate.findLast((r) => sameNote(r, item.firstNote));
+    first =
+      exact?.key ??
+      (sameDate.length > repeats.length ? sameDate.at(-1).key : null);
+  }
+  used.add(first);
+  const available = candidates.filter((r) => !used.has(r.key));
+  // Consume exact matches before matching private edits or date-only rows.
+  for (const exact of [true, false]) {
+    for (const row of rewatches) {
+      if (row.localKey !== undefined) continue;
+      const i = available.findIndex(
+        (r) => r.date === row.date && (!exact || sameNote(r, row)),
+      );
+      if (i >= 0) row.localKey = available.splice(i, 1)[0].key;
+      else if (!exact) row.localKey = null;
+    }
+  }
+  return { ...item, localFirst: first, ...(rewatches.length && { rewatches }) };
+}
+
+// Display a remote note on a previously date-only local watch without
+// mutating the diary or turning the watch into a second, read-only entry.
+function fillLocalNote(records, at, row) {
+  const local = records[at];
+  if (row?.note && !local.note && !local.noteCleared && !local.source) {
+    records[at] = {
+      ...local,
+      note: row.note,
+      type: local.type ?? noteType(row),
+      fromReview: true,
+    };
+  }
+}
+
+function restoreRewatches(item, film, records, edits) {
+  const occurrences = new Map();
+  for (const row of item.rewatches ?? []) {
+    const slot = occurrences.get(row.date) ?? 0;
+    occurrences.set(row.date, slot + 1);
+    if (row.localKey) {
+      const at = records.findIndex(
+        (r) => r.key === row.localKey && filmKey(r) === filmKey(film),
+      );
+      if (at >= 0) {
+        fillLocalNote(records, at, row);
+        continue;
+      }
+    }
+    const key = "db-rewatch:" + item.id + ":" + row.date + ":" + slot;
+    const detail = edits.get(key) ?? row;
+    records.push({
+      ...filmRef(film),
+      key,
+      id: item.id,
+      source: "豆瓣短评",
+      date: row.date,
+      type: noteType(detail),
+      note: detail.note,
+    });
+  }
+}
+
 export function library(data, index) {
   // Notes on an imported viewing follow its subject when a manual binding is corrected.
   // They are not extra viewings, even when the same collection is imported again.
   const attached = new Map(
     data.local.filter((e) => e.source === "豆瓣").map((e) => [e.id, e]),
   );
+  const edits = new Map(
+    data.local.filter((e) => e.source === "豆瓣短评").map((e) => [e.key, e]),
+  );
   const records = data.local.filter((e) => !e.source && filmFor(index, e));
+  const linkedFirsts = new Set();
   const unmapped = [],
     matched = [];
   for (const item of data.synced) {
@@ -228,32 +333,48 @@ export function library(data, index) {
       continue;
     }
     matched.push({ ...item, ...filmRef(film) });
-    const detail = attached.get(item.id);
+    const detail = attached.get(item.id) ?? item.firstNote;
+    const date = firstDate(item);
     // A backdated first viewing and its later Douban mark are one event.
     // Keep the editable local row, even if its date or note has changed.
-    const linked = data.doubanRecords?.[item.id];
-    if (
-      !records.some(
-        (r) =>
-          filmKey(r) === filmKey(film) &&
-          (r.date === item.date || (linked && r.key === linked)),
-      )
-    ) {
+    const linked = data.doubanRecords?.[item.id] ?? item.localFirst;
+    const first = records.findIndex(
+      (r) =>
+        filmKey(r) === filmKey(film) &&
+        ((item.localFirst === undefined && r.date === date) ||
+          (linked && r.key === linked)),
+    );
+    if (first >= 0) {
+      if (item.firstNote) {
+        fillLocalNote(records, first, item.firstNote);
+        linkedFirsts.add(records[first]);
+      }
+    } else {
       records.push({
         ...(detail && {
           note: detail.note,
-          type: detail.type,
+          type: noteType(detail),
           created: detail.created,
         }),
         key: "db" + item.id,
         id: item.id,
         source: "豆瓣",
+        ...(item.firstNote && { fromReview: true }),
+        ...(!date && item.rewatches?.length && { undatedFirst: true }),
         ...filmRef(film),
-        date: item.date || "",
+        date,
       });
     }
+    restoreRewatches(item, film, records, edits);
   }
-  records.sort(recentFirst);
+  // A manually recorded first watch may have a creation timestamp while
+  // its same-day rewatch from another browser has only a calendar date.
+  records.sort(
+    (a, b) =>
+      (a.date === b.date &&
+        Number(linkedFirsts.has(a)) - Number(linkedFirsts.has(b))) ||
+      recentFirst(a, b),
+  );
   const history = new Map(),
     memberHistory = new Map();
   for (const e of records) {

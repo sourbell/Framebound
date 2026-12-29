@@ -157,7 +157,7 @@ function tab(
           url: new URL(url, origin).href,
           status: 200,
           ok: true,
-          text: async () => reply(url, options?.signal),
+          text: async () => reply(url, options?.signal, options),
         };
       throw new Error("No network in userscript tests");
     },
@@ -910,6 +910,254 @@ test("保留夹笺：补记旧日期或主动取消归档时，不把夹笺移�
   }
 });
 
+async function reviewDiary(t, privateMark, original, repeatDate) {
+  const local = [
+    {
+      key: "db1291557",
+      source: "豆瓣",
+      id: "1291557",
+      spine: 147,
+      date: "2020-02-14",
+      note: "初看时的私人感受",
+    },
+  ];
+  if (repeatDate)
+    local.push({
+      key: "repeat",
+      spine: 147,
+      date: repeatDate,
+      type: "声音",
+      note: "楼梯间的高跟鞋声",
+      rewatchSlip: "给下次的自己",
+    });
+  const library = JSON.stringify({
+    account: "cinefan",
+    synced: [{ id: "1291557", title: "花样年华", date: "2020-02-14" }],
+    local,
+    wishes: [],
+    bindings: {},
+  });
+  const values = new Map([[personal, library]]);
+  const writes = [];
+  const subject = "/subject/1291557/";
+  const interest = "/j/subject/1291557/interest";
+  const page = tab(t, "/framebound#subject/1291557/diary", {
+    values,
+    reply(path, _, options) {
+      if (path === subject)
+        return (
+          signedIn("/") +
+          '<meta property="og:url" content="' +
+          origin +
+          subject +
+          '">' +
+          '<div id="interest_sect_level"><a name="pbtn-1291557" class="collect_btn"></a>' +
+          '<form class="miniform" method="post" action="remove"><input name="ck" value="sample"></form></div>'
+        );
+      if (path !== interest) return signedIn(path);
+      if (options.method === "POST") {
+        writes.push(Object.fromEntries(options.body));
+        return JSON.stringify({ r: 0 });
+      }
+      // The read-back uses the actual submitted text; sharing is preselected.
+      return JSON.stringify({
+        interest_status: "collect",
+        tags: [],
+        my_tags: [],
+        popular_tags: [],
+        html:
+          '<form method="post" action="' +
+          interest +
+          '">' +
+          '<input type="radio" name="interest" value="wish">' +
+          '<input type="radio" name="interest" value="collect" checked>' +
+          '<input type="hidden" name="rating" value="4">' +
+          '<input type="hidden" name="foldcollect" value="F">' +
+          '<input type="text" name="tags">' +
+          '<textarea name="comment" maxlength="350">' +
+          (writes.at(-1)?.comment ?? original) +
+          "</textarea>" +
+          '<input type="checkbox" name="private"' +
+          (privateMark ? " checked" : "") +
+          ">" +
+          '<input type="checkbox" name="share-shuo" value="douban" checked>' +
+          '<input type="checkbox" name="share-sina" value="sina" checked></form>',
+      });
+    },
+  });
+  const find = (selector) => page.document.querySelector(selector);
+  await waitFor(t, () => assert.ok(find(".timeline .entry")));
+  assert.ok(!page.requests.some(([path]) => path === interest));
+  t.after(() => {
+    assert.deepEqual(
+      page.requests.filter(([, method]) => method !== "GET"),
+      writes.map(() => [interest, "POST"]),
+    );
+  });
+  return { page, find, values, library, writes };
+}
+
+async function reviewTab(t, privateMark, original = "旧短评") {
+  const { page, find, values, library, writes } = await reviewDiary(
+    t,
+    privateMark,
+    original,
+    "2026-06-28",
+  );
+  const expected = original + "\n\n2026.06.28 重看 · 楼梯间的高跟鞋声";
+  find(".review-open").click();
+  await waitFor(t, () =>
+    assert.equal(find(".review-preview")?.textContent, expected),
+  );
+  assert.ok(page.requests.every(([, method]) => method === "GET"));
+  assert.equal(
+    page.document.querySelectorAll(".review-choices input").length,
+    2,
+  );
+  t.after(() => assert.equal(values.get(personal), library));
+  return { find, writes, expected };
+}
+
+async function saveAndPreview(t, { page, find }, note) {
+  const event = (type) =>
+    new page.document.defaultView.Event(type, {
+      bubbles: true,
+      cancelable: true,
+    });
+  await waitFor(t, () => assert.ok(find(".review-after-save input")));
+  const check = find(".review-after-save input");
+  assert.ok(!check.checked);
+  const date = find(".date-label input").value;
+  const field = find('textarea[aria-label="观影札记"]');
+  Object.getOwnPropertyDescriptor(
+    Object.getPrototypeOf(field),
+    "value",
+  ).set.call(field, note);
+  field.dispatchEvent(event("input"));
+  await waitFor(t, () =>
+    assert.match(find(".footer .primary").textContent, /^保存(札记|修改)$/),
+  );
+  check.checked = true;
+  check.click();
+  await waitFor(t, () =>
+    assert.equal(find(".footer .primary").textContent, "保存并预览"),
+  );
+  find(".footer").closest("form").dispatchEvent(event("submit"));
+  await waitFor(t, () => assert.ok(find(".review-preview")));
+  return date;
+}
+
+test("重看保存后预览需主动勾选，只选本次札记；取消不写豆瓣且保留本地记录", async (t) => {
+  const diary = await reviewDiary(t, true, "旧短评", "2021-06-28");
+  const { page, find, values, library, writes } = diary;
+  find(".journal-head .outline").click();
+  const note = "这次留意到了雨声";
+  const date = await saveAndPreview(t, diary, note);
+  assert.equal(
+    find(".review-preview").textContent,
+    `旧短评\n\n${date.replaceAll("-", ".")} 重看 · ${note}`,
+  );
+  const choices = Array.from(
+    page.document.querySelectorAll(".review-choices input"),
+  );
+  assert.equal(choices.length, 3);
+  assert.equal(choices.filter((input) => input.checked).length, 1);
+  const saved = JSON.parse(values.get(personal));
+  assert.equal(saved.local[0].note, note);
+  assert.equal(saved.local[0].date, date);
+  assert.deepEqual(saved.local.slice(1), JSON.parse(library).local);
+  find(".review-cancel").click();
+  await waitFor(t, () => assert.ok(!find(".review-panel")));
+  assert.deepEqual(writes, []);
+  assert.deepEqual(JSON.parse(values.get(personal)), saved);
+});
+
+async function confirmPublicReview(t, { find, writes }, expected) {
+  assert.equal(writes.length, 0);
+  find(".review-submit").click();
+  await waitFor(t, () => assert.ok(find(".review-confirm")));
+  assert.match(find(".review-panel").textContent, /公开/);
+  assert.equal(writes.length, 0);
+  find(".review-confirm").click();
+  await waitFor(t, () => assert.ok(find(".review-success")));
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].comment, expected);
+  assert.equal(writes[0].rating, "4");
+  for (const key of ["private", "share-shuo", "share-sina"])
+    assert.ok(!Object.hasOwn(writes[0], key));
+}
+
+test("公开短评只在再次确认后追加重看札记，不分享广播或微博", async (t) => {
+  const review = await reviewTab(t, false);
+  await confirmPublicReview(t, review, review.expected);
+});
+
+for (const [format, lines] of [
+  [
+    "旧版重看",
+    ["【帧藏·重看】", "2021-06-28｜声音：楼梯间的高跟鞋声", "【/帧藏】"],
+  ],
+  [
+    "旧版观影札记",
+    [
+      "【帧藏·观影札记】",
+      "2021-06-28｜重看｜声音：楼梯间的高跟鞋声",
+      "2020-02-14｜初看｜一句话：初看时的私人感受",
+      "【/帧藏】",
+    ],
+  ],
+  [
+    "简版",
+    [
+      "2021.06.28 重看 · 楼梯间的高跟鞋声",
+      "2020.02.14 初看 · 初看时的私人感受",
+    ],
+  ],
+]) {
+  test(`${format}：编辑唯一的本地初看，公开确认后以简版写入，保留豆瓣上的重看和原文`, async (t) => {
+    const original = ["原有短评", "", ...lines, "短评后记"].join("\n");
+    const diary = await reviewDiary(t, false, original);
+    const { page, find, values } = diary;
+    assert.equal(page.document.querySelectorAll(".timeline .entry").length, 1);
+    find(".timeline .entry").click();
+    const note = "记得他们在雨中等车。";
+    const expected = [
+      "原有短评",
+      "",
+      "2021.06.28 重看 · 楼梯间的高跟鞋声",
+      "2020.02.14 初看 · 记得他们在雨中等车。",
+      "短评后记",
+    ].join("\n");
+    await saveAndPreview(t, diary, note);
+    assert.equal(find(".review-preview").textContent, expected);
+    assert.equal(JSON.parse(values.get(personal)).local[0].note, note);
+    await confirmPublicReview(t, diary, expected);
+  });
+}
+
+test("仅自己可见的短评允许预览后取消，不写回豆瓣", async (t) => {
+  const { find, writes } = await reviewTab(t, true);
+  assert.ok(!find(".review-submit").disabled);
+  const dateOnly = find(".review-heading input");
+  dateOnly.checked = true;
+  dateOnly.click();
+  await waitFor(t, () =>
+    assert.equal(
+      find(".review-preview").textContent,
+      "旧短评\n\n2026.06.28 重看",
+    ),
+  );
+  find(".review-cancel").click();
+  await waitFor(t, () => assert.ok(!find(".review-panel")));
+  assert.deepEqual(writes, []);
+});
+
+test("超过豆瓣 350 字仍预览完整原短评与札记，但不能提交", async (t) => {
+  const { find, writes } = await reviewTab(t, true, "影".repeat(340));
+  assert.ok(find(".review-submit").disabled);
+  assert.deepEqual(writes, []);
+});
+
 test("late injection blocks only the 404 countdown, not normal navigation", async (t) => {
   const browserNav = new EventTarget();
   const page = tab(t, "/framebound", {
@@ -1039,6 +1287,105 @@ for (const route of ["/framebound", "/criterion"]) {
       assert.equal(lists(page).length, 2);
     },
   );
+}
+
+for (const [format, block] of [
+  [
+    "旧版重看",
+    [
+      "【帧藏·重看】",
+      "2003-06-28｜声音：楼梯间的高跟鞋声",
+      "2002-03-15",
+      "【/帧藏】",
+    ],
+  ],
+  [
+    "旧版观影札记",
+    [
+      "【帧藏·观影札记】",
+      "2003-06-28｜重看｜声音：楼梯间的高跟鞋声",
+      "2002-03-15｜重看",
+      "2001-02-14｜初看｜颜色：旗袍的暗红色",
+      "【/帧藏】",
+    ],
+  ],
+  [
+    "简版",
+    [
+      "2003.06.28 重看 · 楼梯间的高跟鞋声",
+      "2002.03.15 重看",
+      "2001.02.14 初看 · 旗袍的暗红色",
+    ],
+  ],
+]) {
+  test(`${format}：新浏览器确认导入后恢复札记，重启仍保留记录，不保存区块外原文`, async (t) => {
+    const values = new Map();
+    const page = await readyTab(t, values, (path) => {
+      const html = signedIn(path);
+      if (!path.startsWith("/people/cinefan/collect?")) return html;
+      return html.replace(
+        '<span class="date">2026-01-01</span>',
+        '<span class="date">2001-02-14</span>' +
+          '<span class="comment">旧短评不应保存<br><br>' +
+          block.join("<br>") +
+          "<br>后来补充的感想</span>",
+      );
+    });
+    await waitFor(t, () => assert.ok(bannerButton(page, "查看并导入")));
+    assert.equal(values.has(personal), false);
+    bannerButton(page, "查看并导入").click();
+    await waitFor(t, () =>
+      assert.match(
+        page.document.querySelector("dialog .notice")?.textContent,
+        /重看|观影札记/,
+      ),
+    );
+    assert.doesNotMatch(
+      JSON.stringify([...values]),
+      /楼梯间的高跟鞋声|旗袍的暗红色|旧短评不应保存|后来补充的感想/,
+    );
+    await confirmImport(t, page, values);
+    assert.doesNotMatch(
+      JSON.stringify([...values]),
+      /旧短评不应保存|后来补充的感想/,
+    );
+    async function openHistory({ document }) {
+      Array.from(document.querySelectorAll("header nav button"))
+        .find((button) => button.textContent === "观影历程")
+        .click();
+      await waitFor(t, () => assert.ok(document.querySelector(".watch-entry")));
+      document.querySelector(".watch-entry").click();
+      await waitFor(t, () =>
+        assert.equal(document.querySelectorAll(".timeline li").length, 3),
+      );
+      assert.equal(document.querySelector("dialog h2").textContent, "花样年华");
+      const [note, dateOnly, first] = document.querySelectorAll(".timeline li");
+      assert.match(
+        note.textContent,
+        /2003\.06\.28.*第 3 次观看.*楼梯间的高跟鞋声/,
+      );
+      assert.match(dateOnly.textContent, /2002\.03\.15.*第 2 次观看.*写札记/);
+      assert.match(first.textContent, /2001\.02\.14.*初看/);
+      assert.match(
+        first.textContent,
+        format === "旧版重看" ? /写札记/ : /旗袍的暗红色/,
+      );
+      if (format === "简版") {
+        first.querySelector(".entry").click();
+        await waitFor(t, () =>
+          assert.equal(
+            document.querySelector('.types [aria-pressed="true"]')?.textContent,
+            "一句话",
+          ),
+        );
+      }
+    }
+    await openHistory(page);
+    // The new sandbox shares only the committed storage, not the original DOM.
+    const restarted = await readyTab(t, values);
+    await openHistory(restarted);
+    assert.deepEqual(lists(restarted), []);
+  });
 }
 
 test("补完计划 opens the complete trilogy and links to either a viewing or an unseen film", async (t) => {

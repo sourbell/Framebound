@@ -79,7 +79,9 @@ function Still({
             {showingSlips && "最近观看"}
             <time dateTime={entry.date || undefined}>{stamp(entry.date)}</time>
             {ordinal && (ordinal > 1 ? "第 " + ordinal + " 次观看" : "初看")}
-            {!showingSlips && entry.source && <span>来自豆瓣</span>}
+            {!showingSlips && (entry.source || entry.fromReview) && (
+              <span>来自{entry.fromReview ? "豆瓣短评" : entry.source}</span>
+            )}
           </span>
           {slip && (
             <p className="still-slip">

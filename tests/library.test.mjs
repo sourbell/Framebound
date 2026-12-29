@@ -19,7 +19,14 @@ import {
   stamp,
   rangeSelection,
 } from "../src/collection.js";
-import { buildJourney } from "../src/journey.js";
+import { buildAnniversaries, buildJourney } from "../src/journey.js";
+import {
+  parseJournal,
+  journalRows,
+  reviewPlan,
+  reviewPreview,
+  validReviewUpdate,
+} from "../src/reviewText.js";
 import { lastFilms } from "../src/lastFilm.js";
 import {
   firstWatch,
@@ -205,6 +212,132 @@ test("reissued shorts share a diary, not the whole box; matching requires an ID 
 const synced = [
   { id: "1291557", title: "花樣年華", date: "2023-05-01", year: 2000 },
 ];
+
+const restored = (data, rows, item = synced[0]) =>
+  withDoubanLists(data, [{ ...item, rewatches: rows }], [], "cinefan", index);
+
+test("short reviews round-trip full, date-only and same-day entries across browsers", () => {
+  const rows = [
+    { key: "a", date: "2024-03-15", type: "颜色", note: "暗红" },
+    { key: "b", date: "2024-03-15", type: "一件东西", note: "船票" },
+    { key: "c", date: "2023-05-01" },
+  ];
+  const selected = new Set(rows.map((r) => r.key));
+  const block = reviewPreview(reviewPlan("原短评", rows), selected, false);
+  const { rewatches: backup } = parseJournal(
+    block.replaceAll("\n", "\r\n") + "\n附言",
+  );
+  assert.deepEqual(
+    backup,
+    rows.map(({ key, type, ...row }) => row),
+  );
+  const saved = restored(blank(), backup);
+  const next = restored(JSON.parse(JSON.stringify(saved)), backup);
+  const { history, records } = library(next, index);
+  assert.equal(history.size, 1);
+  assert.equal(records.length, 4);
+  assert.equal(new Set(records.map((row) => row.key)).size, 4);
+  assert.equal(records.at(-1).source, "豆瓣");
+  assert.deepEqual(
+    records.slice(0, 2).map((r) => r.note),
+    ["暗红", "船票"],
+  );
+  assert.equal(buildJourney(records, "rewatch").total, 3);
+  const repeats = journalRows(records).filter((r) => r.kind === "重看");
+  const exported = reviewPlan(block, repeats);
+  assert.ok(exported.choices.every((r) => r.existing));
+  assert.equal(
+    reviewPreview(exported, new Set(records.map((r) => r.key)), false),
+    null,
+  );
+  assert.equal(JSON.stringify(saved).includes("原短评"), false);
+});
+
+test("recovery pairs exact local notes first and never replaces a private edit or slip", () => {
+  const date = "2024-03-15";
+  const local = [
+    { spine: 147, date, key: "own", note: "本机改过", rewatchSlip: "给自己" },
+    { spine: 147, date, key: "same", note: "相同" },
+    {
+      spine: 147,
+      date: synced[0].date,
+      key: "sameDay",
+      note: "当天又看了一次",
+      created: 10,
+    },
+  ];
+  const backup = [
+    { date },
+    { date, type: "一句话", note: "相同" },
+    { date: synced[0].date, type: "一句话", note: "当天又看了一次" },
+  ];
+  const data = restored({ ...blank(), local }, backup);
+  const { records } = library(data, index);
+  assert.equal(records.length, 4);
+  assert.deepEqual(records.slice(0, 3), local);
+  assert.equal(records.at(-1).source, "豆瓣");
+  assert.equal(library(restored(data, backup), index).records.length, 4);
+});
+
+test("a recovered viewing keeps its edited note and subject through new backups and corrections", () => {
+  const date = "2024-01-01";
+  const original = { date, type: "声音", note: "雨" };
+  const data = restored(blank(), [original]);
+  const edit = { ...library(data, index).records[0], note: "本机改过" };
+  const changed = restored({ ...data, local: [edit] }, [
+    { date, type: "声音", note: "风" },
+    original,
+    { date: "2025-03-04" },
+  ]);
+  const refreshed = withDoubanLists(
+    changed,
+    [{ ...synced[0], rewatchInvalid: true }],
+    [],
+    "cinefan",
+  );
+  const bound = library({ ...refreshed, bindings: { 1291557: 2 } }, index);
+  assert.deepEqual(
+    bound.history.get(2).map((r) => r.note),
+    [undefined, "本机改过", "风", undefined],
+  );
+  assert.equal(bound.history.has(147), false);
+  assert.equal(
+    library({ ...refreshed, bindings: { 1291557: 0 } }, index).records.length,
+    0,
+  );
+});
+
+test("invalid backups never recover a partial note or unrelated prose", () => {
+  assert.equal(parseJournal("随手记 2021-01-01｜颜色：白"), undefined);
+  const text = "【帧藏·重看】\n2020-01-02\n【/帧藏】";
+  for (const value of [
+    text + text,
+    text.slice(0, -1),
+    text.replace("01-02", "02-30"),
+    text.replace("02\n", "02｜声音：\n"),
+  ])
+    assert.equal(parseJournal(value), null);
+});
+
+test("a later viewing on the same day remains distinct before and after the next backup", () => {
+  const date = synced[0].date;
+  const initial = restored(blank(), [{ date }]);
+  const local = [
+    { key: "later", spine: 147, date, note: "又看一遍", created: 100 },
+  ];
+  const updated = { ...initial, local };
+  const next = restored(updated, [{ date }]);
+  const backedUp = restored(next, [
+    { date },
+    { date, type: "一句话", note: "又看一遍" },
+  ]);
+  for (const data of [updated, next, backedUp]) {
+    const { records } = library(data, index);
+    assert.equal(records.length, 3);
+    assert.equal(records.at(-1).source, "豆瓣");
+    assert.equal(records.filter((r) => r.note === "又看一遍").length, 1);
+  }
+});
 
 test("arrow keys follow catalogue order across shelves and stop at either end", () => {
   for (const [i, film] of films.entries()) {
@@ -581,6 +714,23 @@ test("a matched undated film counts toward coverage but not any month", () => {
   );
 });
 
+test("undated Douban first watches never consume a restored rewatch or invent a date", () => {
+  const data = restored(blank(), [{ date: "2024-05-01" }], {
+    ...synced[0],
+    date: "",
+  });
+  const { records } = library(data, index);
+  assert.equal(records.at(-1).date, "");
+  assert.deepEqual(
+    journalRows(records).map((r) => r.kind),
+    ["重看"],
+  );
+  assert.equal(buildJourney(records, "rewatch").groups[0].rows[0].ordinal, 2);
+  const anniversaries = buildAnniversaries(records, "2026-05-01");
+  assert.deepEqual(anniversaries.dates, ["05-01"]);
+  assert.equal(anniversaries.days.get("05-01")[0].ordinal, 2);
+});
+
 test("invalid dates and unknown formats fail before mutation; duplicate subjects don't multiply", () => {
   assert.equal(importRows(JSON.stringify([...synced, ...synced])).length, 1);
   assert.throws(() => importRows("[]"));
@@ -715,4 +865,120 @@ test("removing a purely local wish never hides a new wish on Douban", () => {
   const removed = setWish(local, 147, false, "1291557");
   const next = withDoubanLists(removed, [], synced, "cinefan");
   assert.deepEqual(library(next, index).wishes, [147]);
+});
+
+test("short reviews distinguish first watches, omit undated entries, unselected notes and slips", () => {
+  const rows = journalRows([
+    {
+      key: "a",
+      date: "2026-06-28",
+      note: "楼梯间\r\n脚步声",
+      type: "声音",
+      rewatchSlip: "夹笺",
+    },
+    { key: "b", date: "2024-02-29", note: "初看" },
+    { key: "c", note: "没有日期" },
+  ]);
+  const plan = reviewPlan("原文\n第二行", rows);
+  assert.deepEqual(
+    plan.choices.map((row) => row.kind),
+    ["重看", "初看"],
+  );
+  const text = reviewPreview(plan, new Set(["a", "c"]), false);
+  assert.equal(text, "原文\n第二行\n\n2026.06.28 重看 · 楼梯间 脚步声");
+  assert.ok(validReviewUpdate("原文\n第二行", text));
+});
+
+test("a date-only review is never silently expanded to a private note", () => {
+  const row = { key: "x", date: "2026-12-01", note: "只留本机" };
+  const selected = new Set(["x"]);
+  const saved = reviewPreview(reviewPlan("", [row]), selected, true);
+  assert.equal(saved, "2026.12.01 重看");
+  const plan = reviewPlan(saved, [row]);
+  assert.ok(plan.choices[0].dateOnly);
+  assert.equal(reviewPreview(plan, selected, true), null);
+  assert.equal(reviewPreview(plan, new Set(), false), null);
+  assert.match(reviewPreview(plan, selected, false), /重看 · 只留本机/);
+  const ambiguous = reviewPlan(saved, [
+    row,
+    { ...row, key: "y", note: "另一次" },
+  ]);
+  assert.ok(ambiguous.choices.every((choice) => choice.conflict));
+});
+
+test("merge only selected lines in descending order; protect both sides of a review block", () => {
+  const before =
+    "第一段\n\n【帧藏·重看】\n2025-01-02｜一句话：旧记录\n【/帧藏】\n后来补的文字";
+  const rows = [
+    { key: "new", date: "2026-01-02", note: "新记录" },
+    { key: "old", date: "2025-01-02", note: "旧记录" },
+    { key: "extra", date: "2024-01-02", note: "不选" },
+  ];
+  const plan = reviewPlan(before, rows);
+  assert.equal(reviewPreview(plan, new Set(["old"]), false), null);
+  const text = reviewPreview(plan, new Set(["new", "old"]), false);
+  assert.equal(
+    text,
+    "第一段\n\n2026.01.02 重看 · 新记录\n2025.01.02 重看 · 旧记录\n后来补的文字",
+  );
+  assert.ok(validReviewUpdate(before, text));
+  for (const part of ["第一段", "2025.01.02", "后来补的文字"])
+    assert.equal(validReviewUpdate(before, text.replace(part, "误改")), false);
+  rows[1].note = "已在本机修改";
+  const edited = reviewPlan(before, rows);
+  assert.equal(edited.choices[1].replace, 0);
+  const after = reviewPreview(edited, new Set(["old"]), false);
+  assert.ok(validReviewUpdate(before, after));
+  assert.match(after, /已在本机修改/);
+  assert.doesNotMatch(after, /旧记录|新记录/);
+});
+
+test("plain journal edits preserve prose and distinguish same-day first and repeat watches", () => {
+  const prose = "2026.01.02 初看时觉得太长。\n后来再看，感受不同。";
+  assert.equal(parseJournal(prose), undefined);
+  const saved = prose + "\n\n2026.01.02 重看 · 旧想法\n2026.01.02 初看\n附言。";
+  const rows = [
+    { key: "a", date: "2026-01-02", kind: "重看", note: "改了主意 · 还是喜欢" },
+    { key: "b", date: "2026-01-02", kind: "初看" },
+  ];
+  const plan = reviewPlan(saved, rows);
+  const next = reviewPreview(plan, new Set(["a", "b"]), false);
+  assert.equal(next, saved.replace("旧想法", rows[0].note));
+  assert.ok(validReviewUpdate(saved, next));
+  assert.equal(parseJournal(next).rewatches[0].note, rows[0].note);
+  assert.ok(reviewPlan(next, rows).choices.every((r) => r.existing));
+  assert.equal(validReviewUpdate(saved, next.replace("附言。", "")), false);
+  assert.equal(
+    validReviewUpdate(saved, next.replace(" · " + rows[0].note, "")),
+    false,
+  );
+});
+
+test("ambiguous plain lines never authorize rewriting unrelated text", () => {
+  for (const text of [
+    "2026.02.29 重看",
+    "2026.01.02 重看 · ",
+    "2026.01.02 重看\n原短评\n2026.01.01 初看",
+    "2026.01.02 初看\n2026.01.01 初看",
+    "2026.01.02 重看\n【帧藏·重看】\n2026-01-01\n【/帧藏】",
+  ]) {
+    assert.equal(parseJournal(text), null);
+    assert.ok(reviewPlan(text, []).error);
+    assert.equal(validReviewUpdate(text, "2026.01.02 重看"), false);
+  }
+});
+
+test("malformed review boundaries, invalid dates and embedded markers fail closed", () => {
+  const block = "【帧藏·重看】\n2026-02-28\n【/帧藏】";
+  for (const text of [
+    block + block,
+    block.slice(0, -1),
+    block.replace("28", "30"),
+    "【/帧藏】",
+  ])
+    assert.ok(reviewPlan(text, []).error);
+  const plan = reviewPlan("", [
+    { key: "bad", date: "2026-02-28", note: "【/帧藏】" },
+  ]);
+  assert.equal(reviewPreview(plan, new Set(["bad"]), false), null);
 });

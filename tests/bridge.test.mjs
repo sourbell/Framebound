@@ -161,7 +161,7 @@ test("a userscript owns only its route and passes a private API directly to its 
   for (const route of ["/framebound", "/framebound/", "/criterion", "/criterion/"]) {
     const suffix = "?film=1317&from=a%2Fb#notes";
     const { api, document, calls, stream, replacements } = run([], route + suffix, "", ["userscript"]);
-    assert.deepEqual(Object.keys(api), ["currentUser", "synopsis", "sync", "syncAll", "mark"]);
+    assert.deepEqual(Object.keys(api), ["currentUser", "synopsis", "sync", "syncAll", "mark", "readReview", "writeReview"]);
     assert.equal(Object.isFrozen(api), true);
     assert.equal(document.documentElement.hasAttribute("data-framebound-userscript"), true);
     assert.deepEqual(stream, ["open", "write", "close"]);
@@ -423,6 +423,72 @@ both("two pages return only title, aliases, date, year, numeric subject id and p
   assert.equal(calls.at(-1), "/people/cinefan/collect?start=1&sort=time&mode=grid");
 });
 
+const withComment = (item, html) =>
+  item.replace("</div>", '<span class="comment">' + html + "</span></div>");
+const journal = "【帧藏·观影札记】\n2026-06-28｜重看｜声音：楼梯间的高跟鞋声\n2026-06-25｜初看｜一句话：这场雨好长。\n【/帧藏】";
+
+both("watched journals separate first notes and rewatches, preserving date-only entries without importing full reviews", async (run) => {
+  const comment = "豆瓣原短评<br>" + journal.replaceAll("\n", "<br>") + "<br>短评末尾";
+  const firstOnly = "【帧藏·观影札记】\r\n2024-02-29｜初看\r\n【/帧藏】";
+  const watched = withComment(first, comment) + withComment(last, firstOnly);
+  const wished = withComment(film(789, "花火", "2026-07-01"), comment);
+  const { api, calls } = run([me, page(watched), me, page(wished)]);
+  assert.deepEqual(structuredClone(await api.syncAll("cinefan")), {
+    watched: [
+      {
+        id: "123", title: "花样年华", aliases: ["花樣年華", "In the Mood for Love"], date: "2026-06-28", year: 2000,
+        firstNote: { date: "2026-06-25", type: "一句话", note: "这场雨好长。" },
+        rewatches: [{ date: "2026-06-28", type: "声音", note: "楼梯间的高跟鞋声" }],
+      },
+      { id: "456", title: "一一", aliases: [], date: "2024-02-29", year: 2000, firstNote: { date: "2024-02-29" } },
+    ],
+    wishes: [{ id: "789", title: "花火", aliases: [], date: "2026-07-01", year: 2000 }],
+  });
+  assert.equal(calls.length, 4);
+});
+
+both("a truncated journal cannot leak partial notes or suppress another film's date-only rewatch", async (run) => {
+  const broken = withComment(first, journal.replace("【/帧藏】", ""));
+  const rewatchOnly = withComment(last, "【帧藏·观影札记】\n2026-06-30｜重看\n【/帧藏】");
+  const { api } = run([me, page(broken + rewatchOnly)]);
+  assert.deepEqual(structuredClone(await api.sync("cinefan")), [
+    { id: "123", title: "花样年华", aliases: ["花樣年華", "In the Mood for Love"], date: "2026-06-28", year: 2000, rewatchInvalid: true },
+    { id: "456", title: "一一", aliases: [], date: "2024-02-29", year: 2000, rewatches: [{ date: "2026-06-30" }] },
+  ]);
+});
+
+both("sync restores only rewatch rows from the watched grid, never wish notes or full reviews", async (run) => {
+  const comment = "原短评<br>【帧藏·重看】<br />\r\n" +
+    "2026-06-30｜声音：&lt;雨&gt; &amp; <em>风</em> &amp;lt;br&amp;gt;\r\n" +
+    "2026-06-29<br>【/帧藏】<br>保留在豆瓣的文字";
+  const { api, calls } = run([me, page(withComment(first, comment)), me, page(withComment(last, comment))]);
+  assert.deepEqual(structuredClone(await api.syncAll("cinefan")), {
+    watched: [{
+      id: "123", title: "花样年华", aliases: ["花樣年華", "In the Mood for Love"], date: "2026-06-28", year: 2000,
+      rewatches: [
+        { date: "2026-06-30", type: "声音", note: "<雨> & 风 &lt;br&gt;" },
+        { date: "2026-06-29" },
+      ],
+    }],
+    wishes: [{ id: "456", title: "一一", aliases: [], date: "2024-02-29", year: 2000 }],
+  });
+  assert.deepEqual(calls, [
+    "/", "/people/cinefan/collect?start=0&sort=time&mode=grid",
+    "/", "/people/cinefan/wish?start=0&sort=time&mode=grid",
+  ]);
+});
+
+both("broken rewatch blocks flag just that film, ordinary comments and other nodes stay private", async (run) => {
+  const broken = withComment(first, "【帧藏·重看】\n2026-09-30\n残缺的区块");
+  const ordinary = withComment(last, "喜欢这个结尾。").replace("</div>", "<span>【帧藏·重看】\n2026-01-01\n【/帧藏】</span></div>");
+  const { api, calls } = run([me, page(broken + ordinary)]);
+  assert.deepEqual(structuredClone(await api.sync("cinefan")), [
+    { id: "123", title: "花样年华", aliases: ["花樣年華", "In the Mood for Love"], date: "2026-06-28", year: 2000, rewatchInvalid: true },
+    { id: "456", title: "一一", aliases: [], date: "2024-02-29", year: 2000 },
+  ]);
+  assert.equal(calls.length, 2);
+});
+
 both("a 200 response that stays on /mine identifies the owner and rechecks it before syncing", async (run) => {
   const { api, calls } = run([
     mineNav, mine, mineNav, minePage(origin + "/people/cinefan/collect"),
@@ -584,6 +650,158 @@ function interestForm(status = "", { comment = "", rating = "", tags = [], actio
 }
 const posts = requests => requests.filter(r => r.method === "POST");
 
+const block = "【帧藏·重看】\n2026-06-28｜声音：楼梯间的高跟鞋声\n【/帧藏】";
+const original = "这段音乐。\n记得那场雨。";
+const appended = original + "\n\n" + block;
+const snapshot = { comment: original, privateMark: true, limit: 350 };
+function reviewForm({ comment = original, privateMark = true, rating = "4",
+  tags = ["电影节", "修复版"], tagText = "", limit = 350, status = "collect" } = {}) {
+  const form = JSON.parse(interestForm(status, { privateMark, comment, rating, tags }));
+  form.html = form.html
+    .replace('<textarea name="comment">', '<textarea name="comment" maxlength="' + limit + '">')
+    .replace('<input name="rating"', '<input type="hidden" name="rating"')
+    .replace("</form>", '<input type="text" name="tags" value="' + tagText + '">' +
+      '<input type="hidden" name="foldcollect" value="F">' +
+      '<input type="checkbox" name="share-shuo" value="douban" checked>' +
+      '<input type="checkbox" name="share-sina" value="sina" checked></form>');
+  return JSON.stringify(form);
+}
+
+both("review preview is read-only and exports no credentials, tags, rating or other form fields", async (run) => {
+  const { api, requests } = run([subjectPage(true), me, reviewForm()]);
+  assert.deepEqual(structuredClone(await api.readReview("cinefan", "123")), snapshot);
+  assert.deepEqual(requests.map(r => r.path), [subjectPath, "/", interestPath]);
+  assert.deepEqual(posts(requests), []);
+});
+
+both("a blank short review keeps its empty rating, empty tags and server character budget", async (run) => {
+  const empty = { comment: "", rating: "", tags: [], limit: 400 };
+  const { api, requests } = run([
+    subjectPage(true), me, reviewForm(empty),
+    subjectPage(true), me, reviewForm(empty), confirmation, reviewForm({ ...empty, comment: block }),
+  ]);
+  const previous = await api.readReview("cinefan", "123");
+  assert.deepEqual(structuredClone(previous), { ...snapshot, comment: "" });
+  assert.equal((await api.writeReview("cinefan", "123", previous, block)).changed, true);
+  assert.deepEqual(Object.fromEntries(posts(requests)[0].body), {
+    ck: "sample", interest: "collect", rating: "", tags: "", foldcollect: "F",
+    comment: block, private: "on",
+  });
+});
+
+both("pending review writes exclude simultaneous reads, syncs and other marks", async (run) => {
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const { api, requests } = run([
+    () => pending, me, reviewForm(), confirmation, reviewForm({ comment: appended }),
+  ]);
+  const first = api.writeReview("cinefan", "123", snapshot, appended);
+  await assert.rejects(api.readReview("cinefan", "123"), /正在同步/);
+  await assert.rejects(api.writeReview("cinefan", "123", snapshot, appended), /正在同步/);
+  await assert.rejects(api.mark("cinefan", "123", "wish"), /正在同步/);
+  await assert.rejects(api.syncAll("cinefan"), /正在同步/);
+  release({ url: origin + subjectPath, ok: true, status: 200, text: async () => subjectPage(true) });
+  assert.equal((await first).changed, true);
+  assert.equal(posts(requests).length, 1);
+});
+
+both("review preserves the existing private or confirmed public mark and never shares", async (run) => {
+  for (const privateMark of [true, false]) {
+    const { api, requests } = run([
+      subjectPage(true), me, reviewForm({ privateMark }),
+      confirmation, reviewForm({ privateMark, comment: appended }),
+    ]);
+    const result = await api.writeReview("cinefan", "123", { ...snapshot, privateMark }, appended, !privateMark);
+    assert.deepEqual(structuredClone(result), { privateMark, changed: true });
+    assert.equal(posts(requests).length, 1);
+    assert.deepEqual(Object.fromEntries(posts(requests)[0].body), {
+      ck: "sample", interest: "collect", rating: "4", tags: "电影节 修复版",
+      foldcollect: "F", comment: appended, ...(privateMark && { private: "on" }),
+    });
+    assert.deepEqual(requests.map(r => r.path), [subjectPath, "/", interestPath, interestPath, interestPath]);
+  }
+});
+
+both("review validates confirmation, content, character budget and duplicate text before writing", async (run) => {
+  const { api, requests } = run();
+  const write = (expected, comment, confirm) => api.writeReview("cinefan", "123", expected, comment, confirm);
+  for (const confirm of [false, undefined, "true", 1])
+    await assert.rejects(write({ ...snapshot, privateMark: false }, appended, confirm), /公开/);
+  for (const text of [null, "", block, original + "\n\n" + "字".repeat(350)])
+    await assert.rejects(write(snapshot, text));
+  await assert.rejects(write({ ...snapshot, limit: 20 }, appended));
+  assert.equal((await write({ ...snapshot, comment: appended }, appended)).changed, false);
+  assert.deepEqual(requests, []);
+});
+
+both("legacy migration and journal edits preserve surrounding prose, privacy, rating and tags without sharing", async (run) => {
+  const wrap = text => original + "\n\n" + text + "\n后加的豆瓣短评。";
+  const edited = journal.replace("高跟鞋声", "脚步声").replace("这场雨好长。", "那天也是雨天。");
+  for (const [prior, next, privateMark] of [[block, journal, true], [journal, edited, false]]) {
+    const expected = { ...snapshot, privateMark, comment: wrap(prior) };
+    const comment = wrap(next);
+    const { api, requests } = run([
+      subjectPage(true), me, reviewForm(expected), confirmation, reviewForm({ privateMark, comment }),
+    ]);
+    if (!privateMark) {
+      await assert.rejects(api.writeReview("cinefan", "123", expected, comment, "true"), /公开/);
+      assert.deepEqual(requests, []);
+    }
+    const result = await api.writeReview("cinefan", "123", expected, comment, !privateMark);
+    assert.deepEqual(structuredClone(result), { privateMark, changed: true });
+    assert.equal(posts(requests).length, 1);
+    assert.deepEqual(Object.fromEntries(posts(requests)[0].body), {
+      ck: "sample", interest: "collect", rating: "4", tags: "电影节 修复版",
+      foldcollect: "F", comment, ...(privateMark && { private: "on" }),
+    });
+  }
+});
+
+both("journal changes cannot remove a viewing, move its date, change its role or rewrite ordinary text", async (run) => {
+  const { api, requests } = run();
+  const comment = original + "\n\n" + journal + "\n保留结尾。";
+  for (const next of [
+    comment.replace("2026-06-28｜重看｜声音：楼梯间的高跟鞋声\n", ""),
+    comment.replace("2026-06-28", "2026-06-29"),
+    comment.replace("初看", "重看"),
+    comment.replace(original, "删除原短评"),
+    comment.replace("保留结尾。", ""),
+  ]) {
+    await assert.rejects(api.writeReview("cinefan", "123", { ...snapshot, comment }, next, true), /观影札记/);
+  }
+  assert.deepEqual(requests, []);
+});
+
+both("review never changes the account, watched status, stale preview or ambiguous form", async (run) => {
+  for (const responses of [
+    [subjectPage(true), me.replace("cinefan", "other")],
+    [subjectPage(false), me, reviewForm()],
+    [subjectPage(true), me, reviewForm({ status: "wish" })],
+    [subjectPage(true), me, reviewForm({ privateMark: false })],
+    [subjectPage(true), me, reviewForm({ comment: "另一个页面已改过" })],
+    [subjectPage(true), me, reviewForm({ limit: 40 })],
+    [subjectPage(true), me, reviewForm({ tagText: "不一致" })],
+    [subjectPage(true), me, reviewForm().replace("foldcollect", "unexpected")],
+  ]) {
+    const { api, requests } = run(responses);
+    await assert.rejects(api.writeReview("cinefan", "123", snapshot, appended, true));
+    assert.deepEqual(posts(requests), []);
+  }
+});
+
+both("review never repeats a failed write or claims success on a changed readback", async (run) => {
+  for (const [receipt, after] of [
+    [429], [JSON.stringify({ r: 1 })], [confirmation, 403], [confirmation, reviewForm()],
+    [confirmation, reviewForm({ comment: appended, privateMark: false })],
+    [confirmation, reviewForm({ comment: appended, rating: "3" })],
+    [confirmation, reviewForm({ comment: appended, tags: [] })],
+  ]) {
+    const { api, requests } = run([subjectPage(true), me, reviewForm(), receipt, after]);
+    await assert.rejects(api.writeReview("cinefan", "123", snapshot, appended), /请先到豆瓣核对/);
+    assert.equal(posts(requests).length, 1);
+  }
+});
+
 both("mark creates only a private wish or first viewing, then checks the returned state", async (run) => {
   for (const goal of ["wish", "collect"]) {
     const { api, requests } = run([
@@ -734,4 +952,48 @@ both("a bad receipt, failed verification or unchanged state cannot be reported a
   const { api, requests } = run([subjectPage(true), me, interestForm("wish"), 302, interestForm("wish")]);
   await assert.rejects(api.mark("cinefan", "123", "unwish"));
   assert.equal(posts(requests).length, 1);
+});
+
+both("plain journal lines restore dates and untyped notes without the surrounding Douban prose", async (run) => {
+  const comment = "开头的长镜头令人难忘。<br><br>2026.12.29 重看 · 电影的结尾<br />\r\n" +
+    "2026.12.27 初看\r\n\r\n补记：音乐也值得再听。";
+  const other = "原短评。\r\n\r\n2026.12.28 重看\r\n2024.02.29 初看 · 喜欢雨声。<br><br>后来写的字。";
+  const { api, calls } = run([me, page(withComment(first, comment) + withComment(last, other))]);
+  assert.deepEqual(structuredClone(await api.sync("cinefan")), [
+    {
+      id: "123", title: "花样年华", aliases: ["花樣年華", "In the Mood for Love"], date: "2026-06-28", year: 2000,
+      firstNote: { date: "2026-12-27" },
+      rewatches: [{ date: "2026-12-29", note: "电影的结尾" }],
+    },
+    {
+      id: "456", title: "一一", aliases: [], date: "2024-02-29", year: 2000,
+      firstNote: { date: "2024-02-29", note: "喜欢雨声。" },
+      rewatches: [{ date: "2026-12-28" }],
+    },
+  ]);
+  assert.deepEqual(calls, ["/", "/people/cinefan/collect?start=0&sort=time&mode=grid"]);
+});
+
+both("migrating and editing plain journal lines keeps both ends of a review and never shares", async (run) => {
+  const wrap = text => original + "\n\n" + text + "\n\n补记：别忘了片尾曲。";
+  const plain = "2026.06.28 重看 · 楼梯间的高跟鞋声\n2026.06.25 初看 · 这场雨好长。";
+  for (const [prior, next, privateMark] of [
+    [journal, plain, true],
+    [plain, plain.replace("楼梯间的高跟鞋声", "电影的结尾"), false],
+  ]) {
+    const expected = { ...snapshot, privateMark, comment: wrap(prior) };
+    const comment = wrap(next);
+    const { api, requests } = run([
+      subjectPage(true), me, reviewForm(expected), confirmation, reviewForm({ privateMark, comment }),
+    ]);
+    if (!privateMark)
+      await assert.rejects(api.writeReview("cinefan", "123", expected, comment, false), /公开/);
+    const result = await api.writeReview("cinefan", "123", expected, comment, !privateMark);
+    assert.deepEqual(structuredClone(result), { privateMark, changed: true });
+    assert.equal(posts(requests).length, 1);
+    assert.deepEqual(Object.fromEntries(posts(requests)[0].body), {
+      ck: "sample", interest: "collect", rating: "4", tags: "电影节 修复版",
+      foldcollect: "F", comment, ...(privateMark && { private: "on" }),
+    });
+  }
 });

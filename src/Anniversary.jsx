@@ -87,7 +87,9 @@ function Viewing({ row: { entry, ordinal }, film, choose }) {
           <small>
             {film.program && "整套 · "}
             {viewing}
-            {entry.source && " · 豆瓣"}
+            {entry.fromReview
+              ? " · 豆瓣短评"
+              : entry.source && " · " + entry.source}
           </small>
           {entry.note?.trim() && <span>「{entry.note.trim()}」</span>}
         </span>
