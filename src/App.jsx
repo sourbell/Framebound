@@ -26,6 +26,11 @@ import { Tonight } from "./Tonight.jsx";
 import { DirectorLink, DirectorRoom } from "./DirectorRoom.jsx";
 import { directorIndex } from "./directors.js";
 import { Journey } from "./Journey.jsx";
+import {
+  Anniversary,
+  AnniversaryTrigger,
+  useAnniversaries,
+} from "./Anniversary.jsx";
 import { PlayerPreference } from "./Player.jsx";
 import { FullSynopsis } from "./Synopsis.jsx";
 import { subjectFor } from "./synopsis.js";
@@ -165,7 +170,11 @@ function Collection({ catalog }) {
         const work =
           directors.index.byNumber.get(saved.key) ??
           directors.index.members.get(saved.key);
-        if (work && directors.byFilm.has(saved.key)) return { roomFilm: work };
+        if (
+          work &&
+          (saved.room === "anniversary" || directors.byFilm.has(saved.key))
+        )
+          return { roomFilm: work, anniversary: saved.room === "anniversary" };
         return;
       }
       if (saved?.source !== source) return;
@@ -209,12 +218,14 @@ function Collection({ catalog }) {
         : null,
   );
   const [room, setRoom] = useState(() =>
-    resume?.roomFilm ? { film: resume.roomFilm } : null,
+    resume?.roomFilm && !resume.anniversary ? { film: resume.roomFilm } : null,
   );
-  const roomLibrary = useMemo(
-    () => room && library(data, directors.index),
-    [room, data, directors],
+  const [anniversary, setAnniversary] = useState(!!resume?.anniversary);
+  const allLibrary = useMemo(
+    () => library(data, directors.index),
+    [data, directors],
   );
+  const calendar = useAnniversaries(allLibrary.records);
   const [journey, setJourney] = useState(false);
   const [search, setSearch] = useState(false);
   const [browsing, setBrowsing] = useState(false);
@@ -230,7 +241,7 @@ function Collection({ catalog }) {
     panel?.roomFilm ??
     panel?.pollFilm ??
     (panel?.memberKey ? index.members.get(panel.memberKey) : film);
-  const activeLibrary = panel?.roomFilm ? roomLibrary : collection;
+  const activeLibrary = panel?.roomFilm ? allLibrary : collection;
   const panelEntries =
     (panelFilm.memberKey
       ? activeLibrary.memberHistory.get(panelFilm.memberKey)
@@ -278,6 +289,7 @@ function Collection({ catalog }) {
       if (
         panel ||
         room ||
+        anniversary ||
         document.querySelector("[popover]:popover-open") ||
         e.metaKey ||
         e.ctrlKey ||
@@ -297,7 +309,7 @@ function Collection({ catalog }) {
     };
     document.addEventListener("keydown", keydown);
     return () => document.removeEventListener("keydown", keydown);
-  }, [panel, pulled, journey, room]);
+  }, [panel, pulled, journey, room, anniversary]);
   function returnCase() {
     const focused = document.activeElement;
     const finish = () => {
@@ -355,6 +367,7 @@ function Collection({ catalog }) {
   }
   function switchSource(next, target) {
     setRoom(null);
+    setAnniversary(false);
     setPulled(null);
     if (target != null) {
       setSelection((previous) => ({ ...previous, [next]: target }));
@@ -431,7 +444,7 @@ function Collection({ catalog }) {
   }
   function cancel() {
     if (panel?.parent) {
-      select(panel.parent.spine);
+      if (!panel.parent.panel.roomFilm) select(panel.parent.spine);
       setPanel(panel.parent.panel);
     } else setPanel(panel?.from || null);
   }
@@ -461,6 +474,12 @@ function Collection({ catalog }) {
       spine: selected,
       panel: { ...panel, query, expanded, focusMember: key },
     };
+    if (panel.roomFilm) {
+      const work =
+        directors.index.byNumber.get(key) ?? directors.index.members.get(key);
+      if (work) setPanel({ view: "film", parent, roomFilm: work });
+      return;
+    }
     if (typeof key === "number") select(key);
     setPanel({
       view: "film",
@@ -471,7 +490,7 @@ function Collection({ catalog }) {
   function markJob(interest, recordKey) {
     return {
       source,
-      room: !!panel?.roomFilm,
+      room: anniversary ? "anniversary" : !!panel?.roomFilm,
       account: data.account,
       id: subjectId,
       interest,
@@ -727,6 +746,10 @@ function Collection({ catalog }) {
             >
               <MagnifyingGlass size={25} />
             </button>
+            <AnniversaryTrigger
+              calendar={calendar}
+              open={() => setAnniversary(true)}
+            />
             <button
               className="room-trigger"
               aria-label="导演放映室"
@@ -778,7 +801,9 @@ function Collection({ catalog }) {
               poll={poll}
               collection={collection}
               subject={subjectFor(film, collection.matched, data.bindings)}
-              readSynopsis={!panel && !room && !browsing && !search}
+              readSynopsis={
+                !panel && !room && !anniversary && !browsing && !search
+              }
               entries={entries}
               wished={pendingWishes.includes(selected)}
               marking={markStatus?.busy}
@@ -811,7 +836,9 @@ function Collection({ catalog }) {
               selected={selected}
               onStep={setShelfStep}
               select={select}
-              keyboardEnabled={!panel && !room && !browsing && !search}
+              keyboardEnabled={
+                !panel && !room && !anniversary && !browsing && !search
+              }
               pulled={!!pulled}
               pull={(n, slot) => {
                 if (slot === pulled) {
@@ -841,11 +868,26 @@ function Collection({ catalog }) {
             dismiss={dismissSearch}
           />
         </div>
+        {anniversary && (
+          <Anniversary
+            calendar={calendar}
+            index={directors.index}
+            demo={!personal}
+            choose={(roomFilm, entry) =>
+              setPanel({ view: "film", roomFilm, entry })
+            }
+            close={() => setAnniversary(false)}
+            sync={() => {
+              setAnniversary(false);
+              open("data");
+            }}
+          />
+        )}
         {room && (
           <DirectorRoom
             directors={directors}
             film={room.film}
-            collection={roomLibrary}
+            collection={allLibrary}
             choose={(roomFilm) => setPanel({ view: "film", roomFilm })}
             close={() => {
               setPanel(room.origin ?? null);
@@ -864,10 +906,16 @@ function Collection({ catalog }) {
                   : label(panelFilm)
             }
             source={source}
-            room={!!panel.roomFilm}
+            returnTo={
+              panel.roomFilm && (anniversary ? "那年的今天" : "导演放映室")
+            }
             locate={panel.view === "film" ? switchSource : undefined}
             close={cancel}
-            parent={panel.parent && index.byNumber.get(panel.parent.spine)}
+            parent={
+              panel.parent &&
+              (panel.parent.panel.roomFilm ??
+                index.byNumber.get(panel.parent.spine))
+            }
             dismiss={() => setPanel(null)}
             film={
               panel.view === "film" || panel.view === "synopsis"

@@ -1,0 +1,292 @@
+.anniversary-trigger {
+  position: relative;
+  white-space: nowrap;
+}
+.anniversary-trigger svg,
+.anniversary-top > svg {
+  color: #e9bf81;
+}
+.anniversary-trigger i {
+  position: absolute;
+  top: 8px;
+  left: 17px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--red);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+@media (max-width: 1350px) {
+  .tools .anniversary-trigger span {
+    display: none;
+  }
+}
+@media (min-width: 681px) and (max-width: 1250px) {
+  header .tools a span {
+    display: none;
+  }
+  header .tools {
+    gap: 1.35vw;
+  }
+}
+@media (min-width: 681px) and (max-width: 870px) {
+  header .tools .tonight-trigger span {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  header .tools:has(.anniversary-trigger) {
+    gap: 0;
+  }
+  header .tools .anniversary-trigger i {
+    left: 21px;
+  }
+  header .tools button.anniversary-trigger {
+    min-width: 30px;
+  }
+}
+
+dialog.anniversary {
+  --inset: clamp(18px, 3vw, 32px);
+  width: min(714px, 94vw);
+  max-height: 90dvh;
+  background: #15110e;
+  border-radius: 7px;
+  font: 400 15px/1.55 var(--body);
+  overflow: hidden;
+}
+dialog.anniversary[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog.anniversary:focus-visible {
+  outline: 1px solid #b4946c;
+  outline-offset: -1px;
+}
+.anniversary-top,
+.anniversary-nav,
+.anniversary-nav label,
+.anniversary-empty {
+  display: flex;
+  align-items: center;
+}
+.anniversary-top {
+  padding: 0 calc(var(--inset) - 12px) 0 var(--inset);
+  min-height: 62px;
+  gap: 12px;
+  border-bottom: 1px solid #40352a;
+}
+.anniversary-top h2 {
+  font-size: 18px;
+  letter-spacing: 0.07em;
+}
+.anniversary-top > span {
+  padding-left: 13px;
+  color: var(--dim);
+  font-size: 13px;
+  border-left: 1px solid var(--line);
+}
+.anniversary-top button {
+  margin-left: auto;
+  width: 44px;
+  height: 44px;
+}
+.anniversary-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #76604b transparent;
+}
+.anniversary-frame {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  min-height: clamp(218px, 31dvh, 285px);
+  padding: 26px var(--inset);
+  background: radial-gradient(
+    ellipse at 88% 28%,
+    #995436,
+    #301e14 57%,
+    #1e150f
+  );
+  text-shadow: 0 2px 8px #0906058a;
+}
+.anniversary-frame img,
+.anniversary-frame::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  object-fit: cover;
+  object-position: 50% 37%;
+}
+.anniversary-frame::after {
+  content: "";
+  background:
+    linear-gradient(90deg, #100a07dc, #110c0880 33%, transparent 70%),
+    linear-gradient(0deg, #0b0705cf, transparent 56%);
+}
+.anniversary-date {
+  flex: none;
+  animation: arrive 0.23s both;
+}
+.anniversary-date > span {
+  color: #f0c998;
+  font-size: 14px;
+  letter-spacing: 0.16em;
+}
+.anniversary-date strong {
+  display: block;
+  font: 400 clamp(83px, 12.4dvh, 125px)/1 var(--display);
+  letter-spacing: -0.025em;
+  margin: 0.035em 0 0.1em;
+}
+.anniversary-date i {
+  color: var(--red);
+  font-size: 0.82em;
+  font-style: normal;
+  margin: 0 0.095em;
+}
+.anniversary-date p {
+  letter-spacing: 0.07em;
+}
+.anniversary-credit {
+  color: #f8ecdddc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-left: 1em;
+  font-size: 13px;
+}
+.anniversary ol {
+  list-style: none;
+  padding: 0 var(--inset);
+}
+.anniversary li + li {
+  border-top: 1px solid #40352a;
+}
+.anniversary-viewing,
+.anniversary-nearest {
+  --cover-height: 78px;
+  display: grid;
+  grid-template-columns: 67px 64px minmax(0, 1fr) auto auto;
+  width: 100%;
+  gap: 15px;
+  text-align: left;
+  padding: 20px 0;
+}
+.anniversary-viewing time {
+  color: #eac798;
+  font: 400 34px/1.1 var(--display);
+}
+.anniversary-viewing:focus-visible,
+.anniversary-nearest:focus-visible {
+  outline-offset: -2px;
+}
+.anniversary-work,
+.anniversary-nearest > span:nth-child(2) {
+  display: grid;
+  gap: 4px;
+}
+.anniversary-work strong,
+.anniversary-nearest strong {
+  font-size: 19px;
+  line-height: 1.4;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.anniversary-work small,
+.anniversary-nearest small {
+  font-size: 13px;
+  color: var(--dim);
+}
+.anniversary-work > span {
+  color: #e7d9c7;
+  margin: 4px 0 0 -0.4em;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.anniversary-enter {
+  font-size: 14px;
+  color: #e7bf8b;
+}
+.anniversary-nearest {
+  grid-template-columns: 64px minmax(0, 1fr) auto auto;
+  padding-inline: var(--inset);
+}
+.anniversary-empty {
+  padding: 22px var(--inset);
+  color: var(--dim);
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.anniversary-nav {
+  min-height: 60px;
+  border-top: 1px solid #46392d;
+  padding: 0 var(--inset) 0 calc(var(--inset) - 10px);
+  font-size: 14px;
+  gap: 9px;
+}
+.anniversary-nav button {
+  min-height: 44px;
+  min-width: 44px;
+}
+.anniversary-nav button:last-child {
+  margin-left: auto;
+  color: #e9bf81;
+}
+.anniversary-nav label {
+  position: relative;
+  gap: 7px;
+  min-height: 44px;
+}
+.anniversary-nav select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.anniversary-nav label:hover,
+.anniversary-nav label:focus-within {
+  color: var(--red);
+}
+@media (max-width: 570px) {
+  .anniversary-frame {
+    min-height: 206px;
+    padding-block: 21px;
+  }
+  .anniversary-credit,
+  .anniversary-enter {
+    display: none;
+  }
+  .anniversary-viewing,
+  .anniversary-nearest {
+    --cover-height: 62px;
+    gap: 10px;
+    grid-template-columns: 50px minmax(0, 1fr) auto;
+    padding-block: 16px;
+  }
+  .anniversary-viewing time {
+    font-size: 26px;
+  }
+  .anniversary-viewing .row-cover {
+    display: none;
+  }
+  .anniversary-work strong,
+  .anniversary-nearest strong {
+    font-size: 17px;
+  }
+  .anniversary-nav {
+    gap: 3px;
+  }
+}
+@media (max-width: 370px) {
+  .anniversary-top > span {
+    display: none;
+  }
+}

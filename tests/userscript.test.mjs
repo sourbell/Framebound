@@ -553,6 +553,145 @@ test("导演放映室 switches directors from the toolbar without changing the u
   assert.deepEqual(navigation, []);
 });
 
+function diaryDates() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const localDate = (y, d = now.getDate()) =>
+    new Date(Date.UTC(y, now.getMonth(), d)).toISOString().slice(0, 10);
+  const today = localDate(year);
+  const past = [];
+  // On February 29 skip years where that date would roll over to March.
+  for (let y = year - 1; past.length < 2; y--) {
+    const date = localDate(y);
+    if (date.slice(5) === today.slice(5)) past.push(date);
+  }
+  const other = localDate(year - 1, now.getDate() === 1 ? 2 : 1);
+  return { today, recent: past[0], earlier: past[1], other };
+}
+
+async function anniversaryTab(t, local, synced = []) {
+  const library = JSON.stringify({ local, synced, wishes: [], bindings: {} });
+  const values = new Map([[personal, library]]);
+  const { document, navigation } = await readyTab(t, values);
+  const find = (selector) => document.querySelector(selector);
+  const dialog = () => find('dialog[aria-label="那年的今天"]');
+  const open = async () => {
+    find('header button[aria-label="那年的今天"]').click();
+    await waitFor(t, () => assert.ok(dialog()));
+  };
+  const keys = () =>
+    Array.from(
+      dialog().querySelectorAll("button[data-anniversary-entry]"),
+      (button) => button.dataset.anniversaryEntry,
+    );
+  t.after(() => {
+    assert.deepEqual(navigation, []);
+    assert.equal(values.get(personal), library);
+  });
+  return { document, find, dialog, open, keys };
+}
+
+test("那年的今天 opens the exact viewing across years and lists, then returns to the same day", async (t) => {
+  const { today, recent, earlier, other } = diaryDates();
+  const { find, open, keys, dialog } = await anniversaryTab(
+    t,
+    [
+      { spine: 147, date: today, key: "now" },
+      { spine: 147, date: other, key: "other" },
+      { spine: 147, date: recent, key: "rewatch", note: "重看那场雨" },
+      { spine: 147, date: earlier, key: "first", note: "初见旗袍" },
+    ],
+    [{ id: "1292679", title: "春光乍泄", date: earlier }],
+  );
+  await open();
+  const expected = ["db1292679", "first", "rewatch"];
+  assert.deepEqual(keys().sort(), expected);
+  for (const [key, title, text] of [
+    ["first", "花样年华", /初看.*初见旗袍/],
+    ["db1292679", "春光乍泄", /豆瓣/],
+  ]) {
+    dialog().querySelector(`button[data-anniversary-entry="${key}"]`).click();
+    const detail = () => find(`dialog[aria-label="${title}"]`);
+    await waitFor(t, () =>
+      assert.match(
+        detail()?.querySelector('.timeline [aria-current="true"]')?.textContent,
+        text,
+      ),
+    );
+    assert.ok(dialog());
+    Array.from(detail().querySelectorAll("button"))
+      .find((button) => button.textContent.includes("返回那年的今天"))
+      .click();
+    await waitFor(t, () => assert.ok(!detail()));
+    assert.deepEqual(keys().sort(), expected);
+  }
+});
+
+test("那年的今天 in 观影历程 keeps the empty day distinct from its nearest recorded day", async (t) => {
+  const { other } = diaryDates();
+  const { document, find, open, dialog, keys } = await anniversaryTab(t, [
+    { spine: 147, date: other, key: "nearby" },
+  ]);
+  Array.from(document.querySelectorAll("header nav button"))
+    .find((button) => button.textContent === "观影历程")
+    .click();
+  await waitFor(t, () => assert.ok(find('[data-record="nearby"]')));
+  await open();
+  const empty = () => {
+    assert.match(dialog().textContent, /往年的这一天还没有观影记录/);
+    assert.deepEqual(keys(), []);
+  };
+  empty();
+  dialog().querySelector('button[aria-label="查看最近的观影日"]').click();
+  await waitFor(t, () => assert.deepEqual(keys(), ["nearby"]));
+  dialog().querySelector('button[aria-label="回到今天"]').click();
+  await waitFor(t, empty);
+  assert.ok(find('[data-record="nearby"]'));
+});
+
+test("那年的今天 keeps whole-box and individual film histories separate", async (t) => {
+  const { recent, earlier, today } = diaryDates();
+  const { find, open, keys, dialog } = await anniversaryTab(
+    t,
+    [
+      { spine: 147, date: today, key: "shelf" },
+      { spine: 1159, date: earlier, key: "trilogy", note: "整套札记" },
+    ],
+    [{ id: "1307914", title: "无间道", date: recent }],
+  );
+  const shelf = () => find(".rail .current").getAttribute("aria-label");
+  const initial = shelf();
+  await open();
+  assert.deepEqual(keys(), ["db1307914", "trilogy"]);
+  dialog().querySelector('[data-anniversary-entry="trilogy"]').click();
+  const box = 'dialog[aria-label="无间道三部曲"]';
+  await waitFor(t, () => assert.ok(find(box + " .program-name")));
+  assert.match(find(box + " .timeline").textContent, /整套札记/);
+  find(box + " .program-name")
+    .closest("button")
+    .click();
+  const film = 'dialog[aria-label="无间道"]';
+  await waitFor(t, () => assert.ok(find(film + " .timeline")));
+  assert.match(find(film + " .timeline").textContent, /豆瓣/);
+  assert.doesNotMatch(find(film + " .timeline").textContent, /整套札记/);
+  find(film + " .program-back").click();
+  await waitFor(t, () => assert.ok(find(box + " .program-back")));
+  find(box + " .program-back").click();
+  await waitFor(t, () => assert.ok(!find(box)));
+  assert.deepEqual(keys(), ["db1307914", "trilogy"]);
+  assert.equal(shelf(), initial);
+});
+
+test("那年的今天 never substitutes this year's viewing for a past memory", async (t) => {
+  const { today } = diaryDates();
+  const { open, keys, dialog } = await anniversaryTab(t, [
+    { spine: 147, date: today, key: "now" },
+  ]);
+  await open();
+  assert.deepEqual(keys(), []);
+  assert.ok(!dialog().querySelector('button[aria-label="查看最近的观影日"]'));
+});
+
 test("late injection blocks only the 404 countdown, not normal navigation", async (t) => {
   const browserNav = new EventTarget();
   const page = tab(t, "/framebound", {

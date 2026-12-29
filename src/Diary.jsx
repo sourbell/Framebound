@@ -92,7 +92,7 @@ export function Panel({
   source,
   locate,
   parent,
-  room,
+  returnTo,
   dismiss: dismissPanel,
 }) {
   const ref = useRef();
@@ -131,13 +131,13 @@ export function Panel({
               (locate && !film.program ? " with-locations" : "")
             }
           >
-            {room ? (
-              <button className="program-back" onClick={close}>
-                <ArrowLeft size={18} /> 返回导演放映室
-              </button>
-            ) : parent ? (
+            {parent ? (
               <button className="program-back" onClick={close}>
                 <ArrowLeft size={18} /> 返回套装 · {label(parent)}
+              </button>
+            ) : returnTo ? (
+              <button className="program-back" onClick={close}>
+                <ArrowLeft size={18} /> 返回{returnTo}
               </button>
             ) : locate && film.program ? (
               <button
