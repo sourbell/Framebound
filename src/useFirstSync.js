@@ -16,11 +16,15 @@ function fresh() {
 export function readLists(client, account, signal, progress) {
   return client.syncAll(
     account,
-    ({ list, page, total, count }) => {
+    ({ list, page, total, count, category, expected }) => {
       if (signal.aborted) return;
       const label = list === "wish" ? "想看" : "看过";
       const position = total ? page + " / " + total : page;
-      progress(`「${label}」第 ${position} 页，已读 ${count} 条`);
+      const type =
+        category === "movie" ? "电影 · " : category === "tv" ? "剧集 · " : "";
+      progress(
+        `「${label}」${type}第 ${position} 页，已读 ${count}${expected ? " / " + expected : ""} 条`,
+      );
     },
     signal,
   );

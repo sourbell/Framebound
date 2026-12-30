@@ -166,9 +166,11 @@ export function Player({ film }) {
         {search || main.query ? <MagnifyingGlass /> : <PlayCircle size={21} />}
         {main.query
           ? "复制编号并打开 " + main.player
-          : search
-            ? "在 Rex 中搜索"
-            : "用 " + main.player + " 打开"}
+          : main.action === "定位单集"
+            ? "用 " + main.player + " 定位单集"
+            : search
+              ? "在 Rex 中搜索"
+              : "用 " + main.player + " 打开"}
       </a>
       <button
         type="button"

@@ -65,6 +65,12 @@ function run(responses = [], path = "/framebound", topNav = "", installations = 
   const fetch = async (path, opts) => {
     calls.push(path);
     requests.push({ path, ...opts, method: opts.method || "GET" });
+    if (path.startsWith("https://img")) {
+      assert.equal(opts.credentials, "omit");
+      assert.equal(opts.redirect, "error");
+      assert.equal(opts.referrerPolicy, "no-referrer");
+      return responses.shift();
+    }
     assert.equal(opts.credentials, "same-origin");
     assert.equal(opts.cache, "no-store");
     if (path.startsWith("/subject/") && opts.method !== "POST") {
@@ -90,7 +96,7 @@ function run(responses = [], path = "/framebound", topNav = "", installations = 
     },
   };
   const context = {
-    window: host, location, history, document, URL, URLSearchParams, fetch, AbortController, AbortSignal, crypto,
+    window: host, location, history, document, URL, URLSearchParams, fetch, AbortController, AbortSignal, crypto, btoa,
     setTimeout: cb => setTimeout(cb, 0), clearTimeout,
   };
   let direct;
@@ -147,6 +153,28 @@ function both(title, check) {
   test("extension: " + title, () => check(run));
   test("userscript: " + title, () => check((responses, path, nav) => run(responses, path, nav, ["userscript"])));
 }
+
+test("extension requests small public poster files from the Douban page without credentials or changing sync", async () => {
+  const image = new Response(new Uint8Array([82, 73, 70, 70]), { headers: { "content-type": "image/webp" } });
+  const { api, calls } = run([image, me, page(first)]);
+  const url = "https://img9.doubanio.com/view/photo/s_ratio_poster/public/p23232422.webp";
+  const [a,b] = await Promise.all([api.poster(url),api.poster(url)]);
+  assert.equal(a,"data:image/webp;base64,UklGRg==");
+  assert.equal(b,a);
+  assert.deepEqual(calls,[url]);
+  assert.equal((await api.sync("cinefan")).length,1);
+});
+
+test("poster transfer rejects external URLs, altered paths, HTML and excessive image data", async () => {
+  const url = "https://img9.doubanio.com/view/photo/s_ratio_poster/public/p23232422.webp";
+  const { api, calls } = run([new Response("not a picture"), new Response(new Uint8Array(1024*1024+1), {headers:{"content-type":"image/webp"}})]);
+  for(const path of [url+"?account=123",url.replace("img9.","img9.other."),url.replace("23232422","../1234"),"/mine",null,{}])
+    await assert.rejects(api.poster(path));
+  assert.deepEqual(calls,[]);
+  await assert.rejects(api.poster(url));
+  await assert.rejects(api.poster(url.replace("23232422","23232423")));
+  assert.equal(calls.length,2);
+});
 
 test("extension name, toolbar and standalone page share the Framebound brand", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
@@ -421,6 +449,17 @@ both("two pages return only title, aliases, date, year, numeric subject id and p
   ]);
   assert.deepEqual(structuredClone(progress), [{ page: 1, total: 2, count: 1 }, { page: 2, total: 2, count: 2 }]);
   assert.equal(calls.at(-1), "/people/cinefan/collect?start=1&sort=time&mode=grid");
+});
+
+both("sync keeps only public Douban poster identifiers from the item's picture", async (run) => {
+  const pic = (html, url) => html.replace('<li class="title">', '<div class="pic"><img src="' + url + '"></div><li class="title">');
+  const valid = pic(first, "https://img9.doubanio.com/view/photo/s_ratio_poster/public/p2873896406.webp?ignored=123");
+  const other = pic(last, "https://example.org/view/photo/s_ratio_poster/public/p2873896406.webp");
+  const { api, calls } = run([me, page(valid + other)]);
+  const rows = await api.sync("cinefan");
+  assert.equal(rows[0].poster, "9/2873896406");
+  assert.equal(rows[1].poster, undefined);
+  assert.equal(calls.length, 2);
 });
 
 const withComment = (item, html) =>
@@ -755,6 +794,60 @@ both("legacy migration and journal edits preserve surrounding prose, privacy, ra
       foldcollect: "F", comment, ...(privateMark && { private: "on" }),
     });
   }
+});
+
+both("split lists stop on the wrong category, missing subjects, duplicates or a broken next link", async(run)=>{
+  const all=typedPage("collect","all",first,2,"?start=1",2);
+  const movie=typedPage("collect","movie",first,1);
+  const television=typedPage("collect","tv",last,1);
+  for(const [responses,error] of [
+    [[all,television],/类型/],
+    [[all,movie,typedPage("collect","tv","",0)],/分类/],
+    [[all,movie,typedPage("collect","tv",first,1)],/同步期间/],
+    [[all,typedPage("collect","movie",last,1),typedPage("collect","tv",film(333,"其他","2026-01-03"),1)],/分类/],
+    [[all,typedPage("collect","movie",first,2,"?start=1&type=tv",2)],/识别|分页/],
+    [[all,movie,429],/限制/],
+  ]) await assert.rejects(run([me,...responses]).api.sync("cinefan"),error);
+});
+
+const typedPage = (list,kind,html,count,next="",pages=1) => {
+  const options = {all:"全部",movie:"电影",tv:"电视"};
+  const tabs = '<div class="tabs-more"><span class="gray">影片类型:</span><a class="lnk-tab-more" href="#"><span>' +
+    options[kind] + '</span></a><ul class="tabs-more-list">' + Object.entries(options)
+      .filter(([value])=>value!==kind).map(([value,name])=>'<li><a href="/people/cinefan/'+list+'?sort=time&mode=grid&start=0&type='+value+'&filter=all">'+name+'</a></li>').join("")+
+    '</ul></div>';
+  return '<h1>我的收藏 ('+count+')</h1>'+tabs+page(html,next,pages);
+};
+
+both("typed collections use Douban movie and TV pages without subject lookups, validating the all-items count",async(run)=>{
+  const season = film(883,"星河","2026-05-04");
+  const {api,calls}=run([
+    me, typedPage("collect","all",first+season,3,"?start=2",2),
+    typedPage("collect","movie",first,2,"?start=1&type=movie",2),
+    typedPage("collect","movie",last,2,"",2),
+    typedPage("collect","tv",season,1),
+    me, typedPage("wish","all",film(999,"未知剧名","2026-06-03"),1),
+    typedPage("wish","movie","",0),typedPage("wish","tv",film(999,"未知剧名","2026-06-03"),1),
+  ]);
+  const {watched,wishes}=await api.syncAll("cinefan");
+  assert.deepEqual(Array.from(watched,r=>[r.id,r.medium]), [["123","film"],["883","series"],["456","film"]]);
+  assert.deepEqual(Array.from(wishes,r=>[r.id,r.medium]), [["999","series"]]);
+  assert.deepEqual(calls.filter(c=>c.includes("type=")).map(c=>new URL(c,origin).searchParams.get("type")),["movie","movie","tv","movie","tv"]);
+  assert.ok(!calls.some(c=>c.includes("/subject/")));
+});
+
+both("archive reads only an explicit medium and personal stars from each collection item", async (run) => {
+  const tv = first.replace('class="item"', 'class="item" data-type="tv"')
+    .replace('<span class="date">', '<span class="rating4-t extra"></span><span class="date">');
+  const movie = last.replace('class="item"', 'class="item" data-type="movie"')
+    .replace('<span class="date">', '<div class="rating_nums">9.7</div><span class="date">');
+  const other = film(321, "其他条目", "2022-02-02")
+    .replace('</div>', '<span class="rating6-t"></span><span class="comment">rating5-t</span></div>');
+  const { api, calls } = run([me, page(tv + movie + other)]);
+  const rows = await api.sync("cinefan");
+  assert.deepEqual(Array.from(rows, (r) => [r.medium, r.myRating]),
+    [["series",4], ["film",undefined], [undefined,undefined]]);
+  assert.equal(calls.length, 2);
 });
 
 both("journal changes cannot remove a viewing, move its date, change its role or rewrite ordinary text", async (run) => {

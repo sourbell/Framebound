@@ -7,15 +7,62 @@ import { createServer } from "vite";
 import films from "../public/catalog.json" with { type: "json" };
 import { imdbId } from "../src/artwork.js";
 import tmdbIds from "../src/tmdb-ids.json" with { type: "json" };
+import { shows } from "../src/series.js";
 import {
   appLink,
   copyValue,
   defaultLink,
   playerLinks,
+  seriesPlayerTarget,
 } from "../src/players.js";
 
 const links = (spine) => playerLinks(films.find((f) => f.spine === spine));
 const hrefs = (spine) => links(spine).map((link) => link.href);
+
+test("series actions pass the TV namespace and use only confirmed episode coordinates and version IDs", () => {
+  const target = (id, n, episode) =>
+    seriesPlayerTarget(
+      shows.find((t) => t.id === id),
+      n,
+      episode,
+    );
+  const links = playerLinks(target("tv1396", 5, "14"));
+  assert.deepEqual(links.slice(0, 2).map(appLink), [
+    "eplayerx://tmdb-info/detail?id=1396&type=tv&traktSeason=5&traktEpisode=14",
+    "rex://tmdb?id=1396&type=tv",
+  ]);
+  assert.equal(copyValue(links[2]), "1396");
+  assert.equal(
+    appLink(playerLinks(target("tv1396", 3))[0]),
+    "eplayerx://tmdb-info/detail?id=1396&type=tv",
+  );
+  assert.equal(
+    appLink(playerLinks(target("tv121", 29, "10"))[0]),
+    "eplayerx://tmdb-info/detail?id=57243&type=tv&traktSeason=3&traktEpisode=10",
+  );
+  assert.equal(target("tv121", 40).tmdb, 239770);
+  assert.equal(target("tv72844", 2).tmdb, 109958);
+  assert.equal(target("tv24913", 2).tmdb, 63409);
+  assert.equal(target("tv4549", 4).tmdb, 12597);
+  assert.equal(target("tv33933", 2).tmdb, 42174);
+  assert.equal(target("tv33933", 3).tmdb, 44641);
+  for (const key of ["tv313552", "tv287703", "tv156283"])
+    assert.notEqual(target(key, 1).tmdb, Number(key.slice(2)));
+  assert.ok(
+    !playerLinks(target("tv33933", 2)).some((l) => l.href.includes("33933")),
+  );
+  assert.ok(
+    !playerLinks(target("tv1396", 1, "2&foo=x"))[0].href.includes("trakt"),
+  );
+  assert.ok(!playerLinks(target("tv1668", 5, "14"))[0].href.includes("trakt"));
+  assert.ok(!playerLinks(target("tv1396", 5, "17"))[0].href.includes("trakt"));
+  for (const s of shows)
+    for (let n = 1; n <= s.ids.length; n++) {
+      const actions = playerLinks(seriesPlayerTarget(s, n));
+      assert.ok(actions.length > 0);
+      assert.ok(actions.every((l) => !appLink(l).includes("type=movie")));
+    }
+});
 
 test("Rex opens the selected movie directly from the main button, menu and box set without a new tab", async (t) => {
   const vite = await createServer({

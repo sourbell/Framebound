@@ -20,6 +20,9 @@ import { pollIndex, polls } from "./polls.js";
 import { imprintTarget } from "./imprintTarget.js";
 import { lastFilms } from "./lastFilm.js";
 import { CollectionPicker } from "./CollectionPicker.jsx";
+import { MyCollection } from "./MyCollection.jsx";
+import { SeriesShelf } from "./SeriesShelf.jsx";
+import { rowKey, seriesLibrary } from "./series.js";
 import { Hero, Atlas, external } from "./Film.jsx";
 import { PulledCase } from "./Sleeve.jsx";
 import { FilmIndex } from "./Index.jsx";
@@ -138,7 +141,12 @@ function Collection({ catalog }) {
       typeof last === "string" && Object.hasOwn(polls, last)
         ? last
         : "criterion";
-    return imprintTarget(location.hash, source, directors.index) ?? { source };
+    return (
+      imprintTarget(location.hash, source, directors.index) ?? {
+        source,
+        series: last === "series",
+      }
+    );
   });
   const [source, setSource] = useState(launch.source);
   const poll = polls[source];
@@ -192,6 +200,7 @@ function Collection({ catalog }) {
       return;
     }
   });
+  const [series, setSeries] = useState(!!launch.series && !resume);
   useEffect(() => {
     if (!installed || !tab) return;
     try {
@@ -239,6 +248,9 @@ function Collection({ catalog }) {
   );
   const calendar = useAnniversaries(allLibrary.records);
   const [journey, setJourney] = useState(false);
+  const [inArchive, setInArchive] = useState(false);
+  const archiveView = useRef({});
+  const previousShelf = useRef({});
   const [search, setSearch] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const [raised, setRaised] = useState(false);
@@ -286,7 +298,7 @@ function Collection({ catalog }) {
     [],
   );
   useEffect(() => {
-    if (journey) return;
+    if (journey || series || inArchive) return;
     const scroll = () => {
       setBrowsing(
         catalogRef.current?.getBoundingClientRect().top <=
@@ -297,8 +309,9 @@ function Collection({ catalog }) {
     scroll();
     window.addEventListener("scroll", scroll, { passive: true });
     return () => window.removeEventListener("scroll", scroll);
-  }, [journey, source]);
+  }, [journey, source, series, inArchive]);
   useEffect(() => {
+    if (series || inArchive) return;
     const keydown = (e) => {
       if (
         panel ||
@@ -323,7 +336,7 @@ function Collection({ catalog }) {
     };
     document.addEventListener("keydown", keydown);
     return () => document.removeEventListener("keydown", keydown);
-  }, [panel, pulled, journey, room, anniversary]);
+  }, [panel, pulled, journey, room, anniversary, series, inArchive]);
   function returnCase() {
     const focused = document.activeElement;
     const finish = () => {
@@ -379,7 +392,61 @@ function Collection({ catalog }) {
       }),
     );
   }
+  function enterArchive(seriesView) {
+    previousShelf.current = { seriesView, y: window.scrollY || 0 };
+    setPulled(null);
+    setSearch(false);
+    setInArchive(true);
+    window.scrollTo(0, 0);
+  }
+  function setSubjectType(id, kind, original) {
+    if (
+      original !== data ||
+      (installed &&
+        JSON.stringify(storage(profile, blank)) !== JSON.stringify(data))
+    ) {
+      return false;
+    }
+    const subjectTypes = { ...data.subjectTypes };
+    if (kind) subjectTypes[id] = kind;
+    else delete subjectTypes[id];
+    return commit({ ...data, subjectTypes });
+  }
+  function leaveArchive() {
+    archiveView.current.y = window.scrollY;
+    setInArchive(false);
+    requestAnimationFrame(() => {
+      window.scrollTo({
+        top: previousShelf.current.y || 0,
+        behavior: "instant",
+      });
+      document
+        .querySelector(".archive-trigger")
+        ?.focus({ preventScroll: true });
+    });
+  }
+  function locateArchive(item, position) {
+    archiveView.current.y = window.scrollY;
+    if (position.source) {
+      switchSource("series");
+      previousShelf.current = {
+        seriesView: {
+          filter: { list: position.list },
+          selection: {
+            key: rowKey(item.show, position.source),
+            season: item.season.n,
+          },
+        },
+      };
+    } else {
+      switchSource(position.list, position.target);
+      if (position.list === "criterion" && item.film.parentSpine)
+        setPanel({ view: "film", memberKey: item.film.memberKey });
+    }
+  }
   function switchSource(next, target) {
+    previousShelf.current = {};
+    setInArchive(false);
     setRoom(null);
     setAnniversary(false);
     setPulled(null);
@@ -387,7 +454,8 @@ function Collection({ catalog }) {
       setSelection((previous) => ({ ...previous, [next]: target }));
       setShelfStep({ key: target, range: true });
     }
-    setSource(next);
+    setSeries(next === "series");
+    if (next !== "series") setSource(next);
     setJourney(false);
     setSearch(false);
     setBrowsing(false);
@@ -690,6 +758,16 @@ function Collection({ catalog }) {
       storage(mode, () => (mode === "demo" ? sample(catalog) : blank()));
     if (!commit(value, mode)) return false;
     setMarkStatus(null);
+    if (inArchive) {
+      setPanel(null);
+      notice(mode === "demo" ? "已回到示例数据" : "我的收藏已更新");
+      return true;
+    }
+    if (series) {
+      setPanel(null);
+      notice("剧集书架已更新，已看过 " + seriesLibrary(value).count + " 部剧");
+      return true;
+    }
     const result = library(value, index);
     if (!poll) {
       const key =
@@ -758,202 +836,256 @@ function Collection({ catalog }) {
   );
   return (
     <PlayerPreference notice={notice}>
-      <main>
-        <header
-          className={journey || browsing ? "solid" : raised ? "raised" : ""}
-        >
-          <div className="brand">
-            <button onClick={home} aria-label="帧藏 · Framebound 首页">
-              <Wordmark />
-            </button>
-            <CollectionPicker source={source} change={switchSource} />
-          </div>
-          <nav aria-label="主导航">
-            <button
-              className="tab"
-              aria-pressed={!journey && !panel && !browsing}
-              onClick={home}
-            >
-              {poll ? poll.name : "收藏图谱"}
-            </button>
-            <button
-              className="tab"
-              aria-pressed={!journey && !panel && browsing}
-              onClick={() => browse()}
-            >
-              {poll ? "完整排名" : "全部片目"}
-            </button>
-            <button
-              className="tab"
-              aria-pressed={journey}
-              onClick={showJourney}
-            >
-              观影历程
-            </button>
-          </nav>
-          <div className="tools">
-            <button
-              onClick={() => browse(true)}
-              aria-label="搜索"
-              title="搜索片目  /"
-            >
-              <MagnifyingGlass size={25} />
-            </button>
-            <AnniversaryTrigger
-              calendar={calendar}
-              open={() => setAnniversary(true)}
-            />
-            <button
-              className="room-trigger"
-              aria-label="导演放映室"
-              aria-haspopup="dialog"
-              title="导演放映室 · 查看四份片单收录的导演作品"
-              onClick={() => showDirector(film)}
-            >
-              <FilmSlate size={23} />
-              <span>导演放映室</span>
-            </button>
-            <button
-              onClick={() => open("tonight")}
-              className="tonight-trigger"
-              aria-label="今晚看什么"
-              aria-haspopup="dialog"
-              title="随机推荐一部未看电影，也可按范围和片长筛选"
-            >
-              <MoonStars size={23} />
-              <span>今晚看什么</span>
-            </button>
-            <a
-              href="https://movie.douban.com/"
-              {...external}
-              aria-label="返回豆瓣"
-            >
-              <span>返回豆瓣</span>
-              <ArrowUpRight size={17} />
-            </a>
-          </div>
-        </header>
-        {journey ? (
-          <Journey
-            records={collection.records}
-            rewatchSlips={data.rewatchSlips}
-            startSlip={startSlip}
-            index={index}
-            demo={!personal}
-            choose={choose}
-            edit={(entry) => {
-              if (!poll) select(entry.spine ?? entry.parentSpine);
-              open("note", entry);
-            }}
+      <main
+        className={
+          inArchive ? "archive-page" : series ? "series-page" : undefined
+        }
+      >
+        {inArchive ? (
+          <MyCollection
+            data={data}
+            index={directors.index}
+            films={allLibrary}
+            brand={<Wordmark />}
+            back={leaveArchive}
+            locate={locateArchive}
+            view={archiveView}
+            saveType={setSubjectType}
             sync={() => open("data")}
-            browse={() => browse()}
+            demo={!personal}
+          />
+        ) : series ? (
+          <SeriesShelf
+            brand={<Wordmark />}
+            reviewApi={
+              installed && personal && bridge?.readReview && bridge?.writeReview
+                ? bridge
+                : null
+            }
+            change={switchSource}
+            openArchive={enterArchive}
+            initialView={previousShelf.current.seriesView}
+            data={data}
+            blocked={!!panel}
+            openData={() => open("data")}
+            save={(next, original) => {
+              if (
+                original !== data ||
+                (installed &&
+                  JSON.stringify(storage(profile, blank)) !==
+                    JSON.stringify(data))
+              ) {
+                notice("片库已在其他页面更新，请重新打开本季记录。");
+                return false;
+              }
+              return commit(next);
+            }}
           />
         ) : (
-          <div className={poll ? "stage poll-stage" : "stage"}>
-            <Hero
-              film={film}
-              directorLink={directorLink(film)}
-              poll={poll}
-              collection={collection}
-              subject={subjectFor(film, collection.matched, data.bindings)}
-              readSynopsis={
-                !panel && !room && !anniversary && !browsing && !search
-              }
-              entries={entries}
-              rewatchSlip={data.rewatchSlips?.[selected]}
-              wished={pendingWishes.includes(selected)}
-              marking={markStatus?.busy}
-              onWish={wish}
-              open={open}
-            />
-            {pulled && (
-              <PulledCase
-                key={selected}
-                film={film}
-                entries={entries}
+          <>
+            <header
+              className={journey || browsing ? "solid" : raised ? "raised" : ""}
+            >
+              <div className="brand">
+                <button onClick={home} aria-label="帧藏 · Framebound 首页">
+                  <Wordmark />
+                </button>
+                <CollectionPicker source={source} change={switchSource} />
+              </div>
+              <nav aria-label="主导航">
+                <button
+                  className="tab"
+                  aria-pressed={!journey && !panel && !browsing}
+                  onClick={home}
+                >
+                  {poll ? poll.name : "收藏图谱"}
+                </button>
+                <button
+                  className="tab"
+                  aria-pressed={!journey && !panel && browsing}
+                  onClick={() => browse()}
+                >
+                  {poll ? "完整排名" : "全部片目"}
+                </button>
+                <button
+                  className="tab"
+                  aria-pressed={journey}
+                  onClick={showJourney}
+                >
+                  观影历程
+                </button>
+                <button
+                  className="tab archive-trigger"
+                  onClick={() => enterArchive()}
+                >
+                  我的收藏
+                </button>
+              </nav>
+              <div className="tools">
+                <button
+                  onClick={() => browse(true)}
+                  aria-label="搜索"
+                  title="搜索片目  /"
+                >
+                  <MagnifyingGlass size={25} />
+                </button>
+                <AnniversaryTrigger
+                  calendar={calendar}
+                  open={() => setAnniversary(true)}
+                />
+                <button
+                  className="room-trigger"
+                  aria-label="导演放映室"
+                  aria-haspopup="dialog"
+                  title="导演放映室 · 查看四份片单收录的导演作品"
+                  onClick={() => showDirector(film)}
+                >
+                  <FilmSlate size={23} />
+                  <span>导演放映室</span>
+                </button>
+                <button
+                  onClick={() => open("tonight")}
+                  className="tonight-trigger"
+                  aria-label="今晚看什么"
+                  aria-haspopup="dialog"
+                  title="随机推荐一部未看电影，也可按范围和片长筛选"
+                >
+                  <MoonStars size={23} />
+                  <span>今晚看什么</span>
+                </button>
+                <a
+                  href="https://movie.douban.com/"
+                  {...external}
+                  aria-label="返回豆瓣"
+                >
+                  <span>返回豆瓣</span>
+                  <ArrowUpRight size={17} />
+                </a>
+              </div>
+            </header>
+            {journey ? (
+              <Journey
+                records={collection.records}
+                rewatchSlips={data.rewatchSlips}
+                startSlip={startSlip}
+                index={index}
+                demo={!personal}
+                choose={choose}
+                edit={(entry) => {
+                  if (!poll) select(entry.spine ?? entry.parentSpine);
+                  open("note", entry);
+                }}
+                sync={() => open("data")}
+                browse={() => browse()}
+              />
+            ) : (
+              <div className={poll ? "stage poll-stage" : "stage"}>
+                <Hero
+                  film={film}
+                  directorLink={directorLink(film)}
+                  poll={poll}
+                  collection={collection}
+                  subject={subjectFor(film, collection.matched, data.bindings)}
+                  readSynopsis={
+                    !panel && !room && !anniversary && !browsing && !search
+                  }
+                  entries={entries}
+                  rewatchSlip={data.rewatchSlips?.[selected]}
+                  wished={pendingWishes.includes(selected)}
+                  marking={markStatus?.busy}
+                  onWish={wish}
+                  open={open}
+                />
+                {pulled && (
+                  <PulledCase
+                    key={selected}
+                    film={film}
+                    entries={entries}
+                    collection={collection}
+                    rewatchSlip={data.rewatchSlips?.[selected]}
+                    wished={pendingWishes.includes(selected)}
+                    slot={pulled}
+                    dismiss={returnCase}
+                    returnMotion={caseMotion}
+                    open={open}
+                  />
+                )}
+                <Atlas
+                  key={source + profile}
+                  catalog={works}
+                  slips={slips}
+                  openPlanFilm={({ film, entry, boxEntry }) => {
+                    // A whole-box mark belongs to the set, not its individual films.
+                    const target = boxEntry
+                      ? index.byNumber.get(boxEntry.spine)
+                      : film;
+                    setShelfStep({ key: filmKey(target), range: true });
+                    choose(target, entry ?? boxEntry);
+                  }}
+                  history={history}
+                  selected={selected}
+                  onStep={setShelfStep}
+                  select={select}
+                  keyboardEnabled={
+                    !panel && !room && !anniversary && !browsing && !search
+                  }
+                  pulled={!!pulled}
+                  pull={(n, slot) => {
+                    if (slot === pulled) {
+                      returnCase();
+                      return;
+                    }
+                    select(n);
+                    setShelfStep({ key: n, range: true });
+                    setPulled(slot);
+                  }}
+                  profile={installed && !data.syncedAt ? "extension" : profile}
+                  openData={() => open("data")}
+                />
+              </div>
+            )}
+            <div ref={catalogRef} className="catalog-anchor" hidden={journey}>
+              <FilmIndex
+                key={source + profile}
+                selected={selectedWork}
+                shelfStep={shelfStep}
+                catalog={works}
+                index={index}
                 collection={collection}
-                rewatchSlip={data.rewatchSlips?.[selected]}
-                wished={pendingWishes.includes(selected)}
-                slot={pulled}
-                dismiss={returnCase}
-                returnMotion={caseMotion}
-                open={open}
+                wishes={pendingWishes}
+                choose={choose}
+                search={search}
+                dismiss={dismissSearch}
+              />
+            </div>
+            {anniversary && (
+              <Anniversary
+                calendar={calendar}
+                index={directors.index}
+                demo={!personal}
+                choose={(roomFilm, entry) =>
+                  setPanel({ view: "film", roomFilm, entry })
+                }
+                close={() => setAnniversary(false)}
+                sync={() => {
+                  setAnniversary(false);
+                  open("data");
+                }}
               />
             )}
-            <Atlas
-              key={source + profile}
-              catalog={works}
-              slips={slips}
-              openPlanFilm={({ film, entry, boxEntry }) => {
-                // A whole-box mark belongs to the set, not its individual films.
-                const target = boxEntry
-                  ? index.byNumber.get(boxEntry.spine)
-                  : film;
-                setShelfStep({ key: filmKey(target), range: true });
-                choose(target, entry ?? boxEntry);
-              }}
-              history={history}
-              selected={selected}
-              onStep={setShelfStep}
-              select={select}
-              keyboardEnabled={
-                !panel && !room && !anniversary && !browsing && !search
-              }
-              pulled={!!pulled}
-              pull={(n, slot) => {
-                if (slot === pulled) {
-                  returnCase();
-                  return;
-                }
-                select(n);
-                setShelfStep({ key: n, range: true });
-                setPulled(slot);
-              }}
-              profile={installed && !data.syncedAt ? "extension" : profile}
-              openData={() => open("data")}
-            />
-          </div>
-        )}
-        <div ref={catalogRef} className="catalog-anchor" hidden={journey}>
-          <FilmIndex
-            key={source + profile}
-            selected={selectedWork}
-            shelfStep={shelfStep}
-            catalog={works}
-            index={index}
-            collection={collection}
-            wishes={pendingWishes}
-            choose={choose}
-            search={search}
-            dismiss={dismissSearch}
-          />
-        </div>
-        {anniversary && (
-          <Anniversary
-            calendar={calendar}
-            index={directors.index}
-            demo={!personal}
-            choose={(roomFilm, entry) =>
-              setPanel({ view: "film", roomFilm, entry })
-            }
-            close={() => setAnniversary(false)}
-            sync={() => {
-              setAnniversary(false);
-              open("data");
-            }}
-          />
-        )}
-        {room && (
-          <DirectorRoom
-            directors={directors}
-            film={room.film}
-            collection={allLibrary}
-            choose={(roomFilm) => setPanel({ view: "film", roomFilm })}
-            close={() => {
-              setPanel(room.origin ?? null);
-              setRoom(null);
-            }}
-          />
+            {room && (
+              <DirectorRoom
+                directors={directors}
+                film={room.film}
+                collection={allLibrary}
+                choose={(roomFilm) => setPanel({ view: "film", roomFilm })}
+                close={() => {
+                  setPanel(room.origin ?? null);
+                  setRoom(null);
+                }}
+              />
+            )}
+          </>
         )}
         {panel && (
           <Panel
@@ -1011,10 +1143,14 @@ function Collection({ catalog }) {
               <FullSynopsis entry={panel.entry} />
             ) : panel.view === "data" ? (
               <DataPanel
+                series={series && !inArchive}
+                archive={inArchive}
                 archiveIndex={directors.index}
                 bridge={bridge}
                 firstSync={firstSync}
                 syncControl={
+                  !series &&
+                  !inArchive &&
                   canMark && (
                     <MarkToggle
                       checked={syncEnabled}

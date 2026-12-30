@@ -50,5 +50,16 @@ import { createDoubanClient } from "./douban-client.js";
     return response.value;
   };
 
-  window.criterionBridge = createDoubanClient(rpc);
+  const pending = new Map();
+  window.criterionBridge = Object.freeze({
+    ...createDoubanClient(rpc),
+    poster(url) {
+      if (!pending.has(url))
+        pending.set(
+          url,
+          rpc("poster", { url }).finally(() => pending.delete(url)),
+        );
+      return pending.get(url);
+    },
+  });
 })();

@@ -25,7 +25,74 @@ import { Reconnect } from "./DoubanControls.jsx";
 import { external } from "./Film.jsx";
 import { snapshots } from "./catalogue.js";
 
+import { seriesLibrary, shows } from "./series.js";
+import { compareImport } from "./myCollection.js";
+
+function ImportSummary({ data, pending, index }) {
+  const { rows, wishes } = pending;
+  const changes =
+    wishes &&
+    (data.synced.length || data.syncedWishes?.length || data.wishes.length)
+      ? compareImport(data, rows, wishes, index)
+      : null;
+  const items = [...rows, ...(wishes ?? [])];
+  const series = items.filter((item) => item.medium === "series").length;
+  const films = items.filter((item) => item.medium === "film").length;
+  return (
+    <>
+      <p>
+        「看过」{rows.length} 条{wishes && "，「想看」" + wishes.length + " 条"}
+        。未入榜和待识别的条目也会加入收藏。
+        {data.syncedWishes?.length > 0 &&
+          wishes &&
+          !wishes.length &&
+          "确认后会清空上次导入的豆瓣想看列表。"}
+      </p>
+      {films + series > 0 && (
+        <p>
+          电影 {films} 条 · 剧集 {series} 条 · 有海报{" "}
+          {items.filter((item) => item.poster).length} 条 · 已评分{" "}
+          {items.filter((item) => item.myRating).length} 条
+        </p>
+      )}
+      {changes && (
+        <p>
+          按豆瓣编号核对：看过新增 {changes.addedWatched} 条、减少{" "}
+          {changes.missingWatched} 条；想看新增 {changes.addedWishes} 条、减少{" "}
+          {changes.missingWishes} 条。
+          {changes.addedWishes > 0 &&
+            "其中 " + changes.matchedLocal + " 条与本机想看编号一致。"}
+        </p>
+      )}
+      {!!changes?.groups.length && (
+        <details className="archive-differences">
+          <summary>核对片名与豆瓣编号</summary>
+          {changes.groups.map(([name, items]) => (
+            <section key={name}>
+              <strong>
+                {name} · {items.length} 条
+              </strong>
+              {items.map((item) => (
+                <a
+                  key={item.id}
+                  href={"https://movie.douban.com/subject/" + item.id + "/"}
+                  {...external}
+                >
+                  <span>{item.title}</span>
+                  <small>#{item.id} ↗</small>
+                </a>
+              ))}
+            </section>
+          ))}
+        </details>
+      )}
+    </>
+  );
+}
+
 export function DataPanel({
+  series,
+  archive,
   data,
   profile,
   switchProfile,
@@ -92,21 +159,27 @@ export function DataPanel({
     };
   }, [bridge, checkAttempt, active]);
   const summarize = (rows, wishes) => {
-    const next = wishes
-      ? withDoubanLists(data, rows, wishes, account, archiveIndex)
-      : { ...data, synced: rows };
-    const info = library(next, index);
-    return {
+    const summary = {
       rows,
       wishes,
       firstNotes: rows.filter((row) => row.firstNote).length,
       rewatches: rows.reduce((n, row) => n + (row.rewatches?.length ?? 0), 0),
       damaged: rows.filter((row) => row.rewatchInvalid).length,
-      wishMatches: info.matchedWishes.length,
-      matches: info.matched.length,
-      parts: info.matched.filter((r) => r.memberKey).length,
       undated: rows.filter((row) => !row.date && !row.firstNote?.date).length,
-      count: info.history.size + (poll ? info.memberHistory.size : 0),
+    };
+    if (archive) return summary;
+    const next = wishes
+      ? withDoubanLists(data, rows, wishes, account, archiveIndex)
+      : { ...data, synced: rows };
+    const info = series ? seriesLibrary(next) : library(next, index);
+    return {
+      ...summary,
+      wishMatches: series ? info.wishMatches : info.matchedWishes.length,
+      matches: series ? info.matches : info.matched.length,
+      parts: series ? 0 : info.matched.filter((r) => r.memberKey).length,
+      count: series
+        ? info.count
+        : info.history.size + (poll ? info.memberHistory.size : 0),
     };
   };
   const pending =
@@ -171,6 +244,8 @@ export function DataPanel({
   const linked = view === "matched" || view === "matchedWishes";
   const wishTotal = data.syncedWishes?.length || 0;
   const partCount = collection.matched.filter((r) => r.memberKey).length;
+  const tv =
+    series && personal && !pending && !reading ? seriesLibrary(data) : null;
   const wanted = /^#?\d+$/.test(query.trim())
     ? Number(query.trim().replace(/^#/, ""))
     : null;
@@ -289,18 +364,49 @@ export function DataPanel({
   return (
     <>
       <div className="eyebrow">
-        {poll ? poll.label + " · " + poll.name : "CRITERION"}
+        {archive
+          ? "我的收藏"
+          : series
+            ? "SERIES · 剧集书架"
+            : poll
+              ? poll.label + " · " + poll.name
+              : "CRITERION"}
       </div>
       <h2>{personal ? "我的数据" : "示例数据"}</h2>
       <p>
-        {personal
-          ? bridge
-            ? "同步时也会从豆瓣「看过」的短评中恢复初看札记和重看记录。未写入的札记和夹笺只保存在本机。"
-            : "个人记录只保存在当前浏览器。"
-          : "本页的观看日期和札记是示例。切换到个人片库后，示例不会计入你的覆盖。"}
+        {archive && personal
+          ? "看过和想看都会保留，包括未入榜的作品。同步只读取豆瓣，确认导入后才会更新本机收藏。"
+          : series
+            ? "剧集和电影共用同一次豆瓣同步，按豆瓣编号逐季匹配。同步只读取，不写入。本机札记需在对应季单独预览并确认，才会写入豆瓣短评。"
+            : personal
+              ? bridge
+                ? "同步时也会从豆瓣「看过」的短评中恢复初看札记和重看记录。未写入的札记和夹笺只保存在本机。"
+                : "个人记录只保存在当前浏览器。"
+              : "本页的观看日期和札记是示例。切换到个人片库后，示例不会计入你的覆盖。"}
       </p>
       {personal && !pending && !reading && syncControl}
-      {personal &&
+      {archive && personal && !pending && !reading && (
+        <div className="sync-overview">
+          <small>
+            {data.account || "本地导入"}　·　看过 {data.synced.length} 条 · 想看{" "}
+            {wishTotal} 条
+          </small>
+        </div>
+      )}
+      {tv && (
+        <div className="sync-overview">
+          <small>
+            {data.account || "个人片库"}　·　各榜去重后已看过 {tv.count} /{" "}
+            {shows.length} 部剧
+          </small>
+          <p>
+            匹配豆瓣「看过」{tv.matches} 条，「想看」{tv.wishMatches} 条。
+          </p>
+        </div>
+      )}
+      {!archive &&
+        !series &&
+        personal &&
         !reading &&
         !pending &&
         (data.synced.length > 0 || wishTotal > 0) && (
@@ -359,22 +465,28 @@ export function DataPanel({
       {pending ? (
         <div className="notice">
           {pending.wishes && <p>豆瓣账号　{account}</p>}
-          <p>
-            「看过」{pending.rows.length} 条，匹配 {pending.matches} 条
-            {!poll && pending.parts
-              ? "（含 " + pending.parts + " 条套内单片）"
-              : ""}
-            。合并手动记录后覆盖 {pending.count}{" "}
-            {poll ? "部上榜电影" : "个 Spine"}。
-          </p>
-          {pending.wishes && (
-            <p>
-              「想看」{pending.wishes.length} 条，匹配 {pending.wishMatches}{" "}
-              条，不计入已看。
-              {wishTotal > 0 &&
-                !pending.wishes.length &&
-                "确认后会清空上次导入的豆瓣想看列表。"}
-            </p>
+          {archive ? (
+            <ImportSummary data={data} pending={pending} index={archiveIndex} />
+          ) : (
+            <>
+              <p>
+                「看过」{pending.rows.length} 条，匹配 {pending.matches} 条
+                {!poll && pending.parts
+                  ? "（含 " + pending.parts + " 条套内单片）"
+                  : ""}
+                。合并手动记录后覆盖 {pending.count}{" "}
+                {series ? "部剧" : poll ? "部上榜电影" : "个 Spine"}。
+              </p>
+              {pending.wishes && (
+                <p>
+                  「想看」{pending.wishes.length} 条，匹配 {pending.wishMatches}{" "}
+                  条，不计入已看。
+                  {wishTotal > 0 &&
+                    !pending.wishes.length &&
+                    "确认后会清空上次导入的豆瓣想看列表。"}
+                </p>
+              )}
+            </>
           )}
           {pending.undated > 0 && (
             <p>
@@ -560,60 +672,72 @@ export function DataPanel({
       )}
       {status && <p role="status">{status}</p>}
       {error && <p role="alert">{error}</p>}
-      <details className="rating-sources">
-        <summary>评分与分类来源</summary>
-        <p>
-          类型与制片地区参考 TMDB 和 Criterion。
-          {snapshots.imdb || snapshots.douban
-            ? "评分为公开均分，不是你的个人打分。缺分不计零分，套装不合并计分。"
-            : "本版本未附带评分快照，不影响豆瓣同步和观影记录。"}
-        </p>
-        {snapshots.imdb && (
-          <>
-            <p>IMDb 快照 {stamp(snapshots.imdb)}</p>
-            <p lang="en">
-              Information courtesy of IMDb (https://www.imdb.com). Used with
-              permission.
-            </p>
-          </>
-        )}
-        {snapshots.douban && (
-          <p>
-            <a
-              href={snapshots.doubanSource}
-              className="underline"
-              {...external}
-            >
-              豆瓣评分快照
-            </a>{" "}
-            收录于 {stamp(snapshots.douban)}，单片更新日期见详情。
-          </p>
-        )}
-      </details>
-      {poll ? (
+      {archive ? (
         <p className="fineprint">
-          榜单按 {poll.brand} 官方名次排列，
-          {poll.rows.some((row) => row.tied) && "含并列"}共{" "}
-          {catalog.length.toLocaleString("en-US")}{" "}
-          部。同步的「看过」和「想看」在所有片单中共用。{" "}
-          <a href={poll.url} className="underline" {...external}>
-            {poll.brand} 原榜 ↗
-          </a>
+          按豆瓣条目计数，分季分别保留。分类和个人星数来自豆瓣列表；你的分类更正、追剧进度和未写入豆瓣的札记只留在本机。
+        </p>
+      ) : series ? (
+        <p className="fineprint">
+          榜单与奖项为收录快照，按已收录的季统计，不含特别篇。问号表示还没有对应豆瓣编号，可在该季旁关联条目或本机补记。
         </p>
       ) : (
-        <p className="fineprint">
-          目录更新于 2026.12.26 · 收录至 #{pad(catalog.at(-1).spine)}
-          ，含套装与预告。
-          <br />
-          目录随帧藏版本更新，豆瓣同步更新「看过」和「想看」。{" "}
-          <a
-            href="https://www.criterion.com/shop/collection/754-coming-soon/list"
-            className="underline"
-            {...external}
-          >
-            查看 CC 发行预告 ↗
-          </a>
-        </p>
+        <>
+          <details className="rating-sources">
+            <summary>评分与分类来源</summary>
+            <p>
+              类型与制片地区参考 TMDB 和 Criterion。
+              {snapshots.imdb || snapshots.douban
+                ? "评分为公开均分，不是你的个人打分。缺分不计零分，套装不合并计分。"
+                : "本版本未附带评分快照，不影响豆瓣同步和观影记录。"}
+            </p>
+            {snapshots.imdb && (
+              <>
+                <p>IMDb 快照 {stamp(snapshots.imdb)}</p>
+                <p lang="en">
+                  Information courtesy of IMDb (https://www.imdb.com). Used with
+                  permission.
+                </p>
+              </>
+            )}
+            {snapshots.douban && (
+              <p>
+                <a
+                  href={snapshots.doubanSource}
+                  className="underline"
+                  {...external}
+                >
+                  豆瓣评分快照
+                </a>{" "}
+                收录于 {stamp(snapshots.douban)}，单片更新日期见详情。
+              </p>
+            )}
+          </details>
+          {poll ? (
+            <p className="fineprint">
+              榜单按 {poll.brand} 官方名次排列，
+              {poll.rows.some((row) => row.tied) && "含并列"}共{" "}
+              {catalog.length.toLocaleString("en-US")}{" "}
+              部。同步的「看过」和「想看」在所有片单中共用。{" "}
+              <a href={poll.url} className="underline" {...external}>
+                {poll.brand} 原榜 ↗
+              </a>
+            </p>
+          ) : (
+            <p className="fineprint">
+              目录更新于 2026.12.26 · 收录至 #{pad(catalog.at(-1).spine)}
+              ，含套装与预告。
+              <br />
+              目录随帧藏版本更新，豆瓣同步更新「看过」和「想看」。{" "}
+              <a
+                href="https://www.criterion.com/shop/collection/754-coming-soon/list"
+                className="underline"
+                {...external}
+              >
+                查看 CC 发行预告 ↗
+              </a>
+            </p>
+          )}
+        </>
       )}
     </>
   );

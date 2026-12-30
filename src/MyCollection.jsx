@@ -1,0 +1,628 @@
+import {
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowsClockwise,
+  ArrowUpRight,
+  MagnifyingGlass,
+  CaretDown,
+  CaretLeft,
+  CaretRight,
+  X,
+  Star,
+} from "@phosphor-icons/react";
+import { stamp } from "./collection.js";
+import {
+  personalArchive,
+  selectArchive,
+  archiveYears,
+} from "./myCollection.js";
+import { Panel } from "./Diary.jsx";
+import { external } from "./Film.jsx";
+import { Artwork } from "./Artwork.jsx";
+import { doubanPoster } from "./artwork.js";
+import { coverArt } from "./catalogue.js";
+import { SeriesCover } from "./SeriesDetail.jsx";
+
+const kinds = { "": "全部", film: "电影", series: "剧集", unknown: "待识别" };
+const statuses = {
+  "": "全部状态",
+  watched: "看过",
+  wish: "想看",
+  watching: "在追",
+};
+const memberships = {
+  "": "全部收录",
+  listed: "已入榜",
+  unlisted: "未入榜",
+  multi: "多榜收录",
+};
+const pageSize = 48;
+const number = (n) => n.toLocaleString("en-US");
+function Cover({ item }) {
+  const { title, poster, film, show, season } = item;
+  if (show)
+    return (
+      <SeriesCover show={show} season={season.n} syncedPoster={season.poster} />
+    );
+  const douban = doubanPoster(poster);
+  const art = film && coverArt(film);
+  return (
+    <span className="archive-print" aria-hidden="true">
+      <span
+        className="archive-paper"
+        data-tone={Number(item.id?.slice(-2) ?? 0) % 5}
+      >
+        <span>{item.year ?? "FRAMEBOUND"}</span>
+        <b>{title}</b>
+        <span>{kinds[item.kind]}</span>
+      </span>
+      <Artwork
+        kind="cover"
+        local={art?.local}
+        src={art?.cover ?? douban}
+        key={art?.cover ?? douban ?? "paper"}
+        fallback={[douban]}
+      />
+    </span>
+  );
+}
+
+function Summary({ rows, demo }) {
+  const counts = { watched: 0, wish: 0, watching: 0 };
+  let synced = 0;
+  for (const row of rows) {
+    counts[row.status]++;
+    if (!row.local) synced++;
+  }
+  return (
+    <div className="archive-summary">
+      <h1>
+        我的收藏{" "}
+        <span>
+          <b>{number(rows.length)}</b> 条
+        </span>
+      </h1>
+      <p>
+        看过 <b>{number(counts.watched)}</b> <i /> 想看{" "}
+        <b>{number(counts.wish)}</b> <i /> 在追 <b>{number(counts.watching)}</b>
+      </p>
+      <small>
+        {demo ? (
+          "示例片库"
+        ) : (
+          <>
+            豆瓣同步 {number(synced)} 条
+            {synced < rows.length &&
+              " · 仅本机 " + number(rows.length - synced) + " 条"}
+          </>
+        )}
+      </small>
+    </div>
+  );
+}
+const months = Array.from({ length: 12 }, (_, n) => [
+  String(n + 1).padStart(2, "0"),
+  n + 1 + " 月",
+]);
+
+function Menu({ label, value, options, change }) {
+  return (
+    <label className="archive-menu">
+      <span>{options.find(([id]) => id === value)?.[1] ?? options[0][1]}</span>
+      <CaretDown size={13} weight="bold" />
+      <select
+        aria-label={label}
+        value={value ?? ""}
+        onChange={(e) => change(e.target.value)}
+      >
+        {options.map(([id, text]) => (
+          <option key={id} value={id}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function Pages({ page, total, turn }) {
+  const last = Math.ceil(total / pageSize);
+  if (last <= 1) return null;
+  return (
+    <div className="archive-pages">
+      <button
+        aria-label="上一页收藏"
+        disabled={!page}
+        onClick={() => turn(page - 1)}
+      >
+        <CaretLeft size={17} />
+      </button>
+      <label>
+        {page + 1} / {last}
+        <select
+          aria-label="跳到收藏页"
+          value={page}
+          onChange={(e) => turn(Number(e.target.value))}
+        >
+          {Array.from({ length: last }, (_, i) => (
+            <option value={i} key={i}>
+              第 {i + 1} 页
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        aria-label="下一页收藏"
+        disabled={page + 1 >= last}
+        onClick={() => turn(page + 1)}
+      >
+        <CaretRight size={17} />
+      </button>
+    </div>
+  );
+}
+
+function YearStrip({ years, selected, choose, scoped }) {
+  const [hovered, hover] = useState("");
+  const track = useRef(null);
+  useLayoutEffect(() => {
+    const el = track.current;
+    if (!el) return;
+    const current = el.querySelector('[aria-pressed="true"]');
+    el.scrollLeft = current
+      ? current.offsetLeft - el.clientWidth / 2
+      : el.scrollWidth;
+  }, [selected, years.length]);
+  if (!years.length) return null;
+  const max = Math.max(1, ...years.map((y) => y.count));
+  const focus = years.find((y) => y.year === (hovered || selected));
+  return (
+    <div className="archive-years">
+      <div>
+        <span>{scoped ? "筛选结果 · 按年" : "每年收藏"}</span>
+        <span>
+          {focus
+            ? focus.year + " 年 · " + number(focus.count) + " 条"
+            : "点击年份筛选"}
+        </span>
+      </div>
+      <div
+        className="archive-track"
+        ref={track}
+        role="group"
+        aria-label="按记录年份筛选"
+      >
+        {years.map(({ year, count }) => (
+          <button
+            key={year}
+            disabled={!count && selected !== year}
+            aria-pressed={selected === year}
+            aria-label={year + " 年 · " + count + " 条"}
+            onMouseEnter={() => hover(year)}
+            onMouseLeave={() => hover("")}
+            onFocus={() => hover(year)}
+            onBlur={() => hover("")}
+            onClick={() => choose(selected === year ? "" : year)}
+          >
+            <i
+              style={{
+                height: count
+                  ? Math.max(2, Math.round((count / max) * 46)) + "px"
+                  : 0,
+              }}
+            />
+            <span>{year}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Choices({ label, options, value, change }) {
+  return (
+    <div role="group" aria-label={label} className="archive-choices">
+      {Object.entries(options).map(([id, text]) => (
+        <button
+          key={id}
+          aria-pressed={id === (value ?? "")}
+          onClick={() => change(id)}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ArchiveCard({ item, open }) {
+  const { kind, status, title, date, entries, myRating, listCount } = item;
+  const detail =
+    status === "watching"
+      ? "第 " + item.season.episode + " 集"
+      : entries.length > 1
+        ? entries.length + " 次"
+        : "";
+  return (
+    <button
+      className="archive-card"
+      aria-haspopup="dialog"
+      onClick={() => open(item.key)}
+    >
+      <span className="archive-art">
+        <Cover item={item} />
+        <span className="archive-state" data-status={status}>
+          {statuses[status]}
+          {detail && " · " + detail}
+          {item.local && !detail && " · 仅本机"}
+        </span>
+        {myRating && (
+          <span
+            className="archive-stars"
+            aria-label={"我的评分 " + myRating + " 星"}
+          >
+            <Star weight="fill" size={12} aria-hidden="true" />
+            {myRating}
+          </span>
+        )}
+      </span>
+      <strong title={title}>{title}</strong>
+      <span className="archive-caption">
+        <time>{stamp(date)}</time>
+        <span>{kinds[kind]}</span>
+      </span>
+      <span className="archive-listing" data-listed={listCount > 0}>
+        <span title={item.locations[0]?.label}>
+          {item.locations[0]?.label || "未入榜"}
+        </span>
+        {listCount > 1 && <small>+{listCount - 1} 榜</small>}
+      </span>
+    </button>
+  );
+}
+
+function ArchiveDetail({ item, close, locate, saveType, override }) {
+  const { id, title, status, entries, kind, myRating } = item;
+  const [failed, setFailed] = useState(false);
+  return (
+    <Panel title={title} close={close}>
+      <article className="archive-detail">
+        <div className="archive-profile">
+          <Cover item={item} />
+          <div>
+            <div className="archive-meta">
+              {[
+                kinds[kind],
+                item.year,
+                statuses[status],
+                item.local && "仅本机",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </div>
+            <h2>{title}</h2>
+            <p>
+              {item.aliases?.find((a) => a !== title) ||
+                [item.show?.name, item.film?.title].find(
+                  (a) => a && a !== title,
+                )}
+            </p>
+            {myRating && <span>我的评分 · {myRating} 星</span>}
+            {id && (
+              <a
+                href={"https://movie.douban.com/subject/" + id + "/"}
+                {...external}
+              >
+                豆瓣条目 <ArrowUpRight size={15} />
+              </a>
+            )}
+          </div>
+        </div>
+        {item.locations.length ? (
+          <>
+            <h3>
+              收录片单 <span>点击定位</span>
+            </h3>
+            <nav className="archive-badges" aria-label="入选片单">
+              {item.locations.map((position) => (
+                <button
+                  key={position.label}
+                  title={position.tied ? "并列名次" : undefined}
+                  onClick={() => locate(item, position)}
+                >
+                  {position.label}
+                  <ArrowRight size={14} aria-hidden="true" />
+                </button>
+              ))}
+            </nav>
+          </>
+        ) : (
+          <p className="archive-unlisted">
+            未入榜 · 暂未匹配到帧藏收录的片单。
+          </p>
+        )}
+        {entries.length ? (
+          <>
+            <h3>
+              观看记录 <span>{entries.length} 次</span>
+            </h3>
+            <ol>
+              {entries.map((e, i) => (
+                <li key={e.key}>
+                  <time>{stamp(e.date)}</time>
+                  <span>{i === entries.length - 1 ? "初看" : "重看"}</span>
+                  {e.note && <p>{e.note}</p>}
+                  {e.otherNote && <p>电影页札记 · {e.otherNote}</p>}
+                </li>
+              ))}
+            </ol>
+          </>
+        ) : (
+          <p>
+            {status === "wish"
+              ? "加入想看"
+              : "已看到第 " + item.season.episode + " 集"}{" "}
+            · {stamp(item.date)}
+          </p>
+        )}
+        {id && (override || (!item.film && !item.show)) && (
+          <div
+            className="archive-correction"
+            role="group"
+            aria-label="本机分类"
+          >
+            <span>本机分类</span>
+            {["film", "series"].map((value) => (
+              <button
+                key={value}
+                aria-label={"设为" + kinds[value]}
+                aria-pressed={kind === value}
+                onClick={() => setFailed(!saveType(value))}
+              >
+                {kinds[value]}
+              </button>
+            ))}
+            {override && (
+              <button
+                aria-label="恢复自动识别"
+                onClick={() => setFailed(!saveType(null))}
+              >
+                恢复自动识别
+              </button>
+            )}
+            {failed && (
+              <p role="alert">
+                未能保存。请重新打开记录，检查片库是否已在其他页面更新。
+              </p>
+            )}
+          </div>
+        )}
+      </article>
+    </Panel>
+  );
+}
+
+export function MyCollection({
+  data,
+  index,
+  films,
+  brand,
+  back,
+  locate,
+  view,
+  saveType,
+  sync,
+  demo,
+}) {
+  const rows = useMemo(
+    () => personalArchive(data, index, films),
+    [data, index, films],
+  );
+  const [filters, setFilters] = useState(view.current.filters ?? {});
+  const [pageIndex, setPage] = useState(view.current.page ?? 0);
+  const results = useRef();
+  function update(filters) {
+    setFilters(filters);
+    setPage(0);
+  }
+  useLayoutEffect(() => {
+    window.scrollTo({ top: view.current.y || 0, behavior: "instant" });
+  }, [view]);
+  useLayoutEffect(() => {
+    view.current.filters = filters;
+    view.current.page = pageIndex;
+  }, [filters, view, pageIndex]);
+  const [opened, open] = useState(null);
+  const current = opened && rows.find((item) => item.key === opened);
+  const applied = useDeferredValue(filters);
+  const visible = useMemo(() => selectArchive(rows, applied), [rows, applied]);
+  const page = Math.max(
+    0,
+    Math.min(pageIndex, Math.ceil(visible.length / pageSize) - 1),
+  );
+  const fullYears = useMemo(() => archiveYears(rows), [rows]);
+  const { kind, status, membership, query, month } = applied;
+  const counts = useMemo(() => {
+    if (!kind && !status && !membership && !query && !month) return fullYears;
+    const subset = selectArchive(rows, { kind, status, membership, query });
+    const byYear = new Map(
+      archiveYears(subset, month).map((y) => [y.year, y.count]),
+    );
+    return fullYears.map(({ year }) => ({
+      year,
+      count: byYear.get(year) ?? 0,
+    }));
+  }, [rows, fullYears, kind, status, membership, query, month]);
+  const years = counts.map(({ year }) => [year, year + " 年"]).reverse();
+  function turn(value) {
+    setPage(value);
+    results.current.scrollIntoView({ block: "start", behavior: "instant" });
+  }
+  const active = Object.values(filters).some(Boolean);
+  const input = useRef();
+  useEffect(() => {
+    function shortcuts(e) {
+      if (
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        document.querySelector("dialog") ||
+        /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)
+      )
+        return;
+      if (e.key === "/") {
+        e.preventDefault();
+        input.current?.focus();
+      }
+      if (e.key === "Escape") back();
+    }
+    document.addEventListener("keydown", shortcuts);
+    return () => document.removeEventListener("keydown", shortcuts);
+  }, [back]);
+  const choose = (key) => (value) => update({ ...filters, [key]: value });
+  const pages = <Pages page={page} total={visible.length} turn={turn} />;
+  return (
+    <>
+      <header className="solid">
+        <div className="brand">
+          <button aria-label="帧藏 · 返回片单" onClick={back}>
+            {brand}
+          </button>
+        </div>
+        <button className="archive-back" onClick={back}>
+          <ArrowLeft size={18} />
+          返回片单
+        </button>
+        <div className="tools">
+          <button aria-label="同步豆瓣" onClick={sync}>
+            <ArrowsClockwise size={21} />
+            {demo ? "我的数据" : "同步豆瓣"}
+          </button>
+        </div>
+      </header>
+      <section className="archive" aria-label="我的收藏">
+        <div className="archive-top">
+          <Summary rows={rows} demo={demo} />
+          <YearStrip
+            years={counts}
+            scoped={counts !== fullYears}
+            selected={filters.year}
+            choose={choose("year")}
+          />
+        </div>
+        {!rows.length ? (
+          <div className="archive-empty">
+            <h2>还没有收藏</h2>
+            <p>
+              从豆瓣导入「看过」和「想看」，电影、剧集和未入榜的作品都会出现在这里。
+            </p>
+            <button className="primary" onClick={sync}>
+              <ArrowsClockwise />
+              同步豆瓣
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="archive-filterbar">
+              <Choices
+                label="条目类型"
+                value={filters.kind}
+                options={kinds}
+                change={choose("kind")}
+              />
+              <Choices
+                label="观看状态"
+                value={filters.status}
+                options={statuses}
+                change={choose("status")}
+              />
+              <label className="archive-search">
+                <MagnifyingGlass size={19} />
+                <input
+                  ref={input}
+                  type="search"
+                  aria-label="搜索我的收藏"
+                  placeholder="片名、豆瓣编号或札记"
+                  value={filters.query ?? ""}
+                  onChange={(e) => choose("query")(e.target.value)}
+                />
+              </label>
+            </div>
+            <div className="archive-filterbar secondary">
+              <Choices
+                label="榜单收录"
+                value={filters.membership}
+                options={memberships}
+                change={choose("membership")}
+              />
+              <div className="archive-menus">
+                <Menu
+                  label="记录年份"
+                  value={filters.year}
+                  options={[["", "全部年份"], ...years]}
+                  change={choose("year")}
+                />
+                <Menu
+                  label="记录月份"
+                  value={filters.month}
+                  options={[["", "全部月份"], ...months]}
+                  change={choose("month")}
+                />
+                <Menu
+                  label="收藏排序"
+                  value={filters.order}
+                  options={[
+                    ["", "最近记录"],
+                    ["year", "最近上映"],
+                    ["rating", "我的评分"],
+                  ]}
+                  change={choose("order")}
+                />
+              </div>
+            </div>
+            <div className="archive-results" ref={results}>
+              <span role="status">{number(visible.length)} 条记录</span>
+              {active && (
+                <button onClick={() => update({})}>
+                  <X size={14} />
+                  清除筛选
+                </button>
+              )}
+              {pages}
+            </div>
+            {!visible.length && (
+              <div className="archive-empty">
+                <p>没有符合条件的收藏。</p>
+              </div>
+            )}
+            <div className="archive-grid" aria-busy={filters !== applied}>
+              {visible
+                .slice(page * pageSize, (page + 1) * pageSize)
+                .map((item) => (
+                  <ArchiveCard key={item.key} item={item} open={open} />
+                ))}
+            </div>
+            {pages && <div className="archive-end">{pages}</div>}
+          </>
+        )}
+        {current && (
+          <ArchiveDetail
+            item={current}
+            locate={locate}
+            close={() => open(null)}
+            override={data.subjectTypes?.[current.id]}
+            saveType={(kind) => saveType(current.id, kind, data)}
+          />
+        )}
+      </section>
+    </>
+  );
+}

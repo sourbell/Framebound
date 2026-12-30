@@ -133,15 +133,23 @@ export function createDoubanClient(rpc) {
     const ids = new Set();
     async function readList(list) {
       const films = [];
-      let start = 0;
-      let total;
+      let start = 0,
+        page = 1;
+      let total, category, expected, firstIds;
       // A distinct operation keeps older scripts from returning watched
       // films when they do not yet support the wish list.
       const operation = list === "wish" ? "wishPage" : "page";
-      for (let page = 1; ; page++) {
+      for (;;) {
         signal?.throwIfAborted();
-        const data = await rpc(operation, { request, slug, start });
+        const data = await rpc(operation, { request, slug, start, category });
         signal?.throwIfAborted();
+        if (data.split && !category && !start) {
+          category = "movie";
+          expected = data.expected;
+          firstIds = data.films.map((r) => r.id);
+          await pause(signal);
+          continue;
+        }
         for (const film of data.films) {
           if (ids.has(film.id))
             throw new Error("豆瓣记录在同步期间有变动，请稍后重新同步。");
@@ -156,14 +164,31 @@ export function createDoubanClient(rpc) {
           total,
           count: films.length,
           ...(both && { list }),
+          ...(category && { category, expected }),
         });
         signal?.throwIfAborted();
         if (data.next == null) {
           if (total && page !== total)
             throw new Error("豆瓣分页不完整，未替换本地记录。");
-          return films;
+          if (category === "movie") {
+            start = 0;
+            page = 1;
+            total = undefined;
+            category = "tv";
+            await pause(signal);
+            continue;
+          }
+          if (!category) return films;
+          const received = new Set(films.map((r) => r.id));
+          if (
+            expected !== films.length ||
+            firstIds.some((id) => !received.has(id))
+          )
+            throw new Error("豆瓣分类结果与全部条目不一致，未替换本地记录。");
+          return films.sort((a, b) => b.date.localeCompare(a.date));
         }
         start = data.next;
+        page++;
         await pause(signal);
       }
     }
@@ -396,6 +421,35 @@ export function createDoubanHandler() {
     // pagination, the final count and subsequent manual matching stay intact.
     const film = { id, title, date: date ?? "", aliases: names };
     if (year) film.year = Number(year);
+    // The grid may omit the medium. Do not guess from the movie.douban.com
+    // domain (it also hosts TV), or fetch a subject page for every record.
+    const medium = item.getAttribute("data-type");
+    if (medium === "tv") film.medium = "series";
+    if (medium === "movie") film.medium = "film";
+    if (list === "collect") {
+      const stars = item.querySelector(
+        "span.rating1-t, span.rating2-t, span.rating3-t, span.rating4-t, span.rating5-t",
+      );
+      const rating = stars?.className.match(
+        /(?:^|\s)rating([1-5])-t(?:\s|$)/,
+      )?.[1];
+      if (rating) film.myRating = Number(rating);
+    }
+    // A collection page can carry a fresher season poster than the bundled
+    // index. Only retain a public image identifier, never arbitrary HTML,
+    // remote URLs, query strings or user avatars.
+    const poster = item.querySelector(".pic img");
+    for (const attr of ["data-original", "data-src", "src"]) {
+      const photo = poster
+        ?.getAttribute(attr)
+        ?.match(
+          /^https:\/\/img(\d{1,2})\.doubanio\.com\/view\/photo\/[sml]_ratio_poster\/public\/p(\d{5,14})\.(?:webp|jpg)(?:\?[^#]*)?$/,
+        );
+      if (photo) {
+        film.poster = photo[1] + "/" + photo[2];
+        break;
+      }
+    }
     const comment = list === "collect" && item.querySelector(".comment");
     if (comment) {
       // Keep line boundaries, including on pages that render a newline as
@@ -411,14 +465,18 @@ export function createDoubanHandler() {
     return film;
   }
 
-  async function collect(slug, start, signal, list) {
+  async function collect(slug, start, signal, list, category) {
     const path = "/people/" + slug + "/" + list;
     const invalid =
       list === "wish"
         ? "未能识别豆瓣「想看」页面，未替换本地记录。"
         : parseError;
     const { url, doc } = await read(
-      path + "?start=" + start + "&sort=time&mode=grid",
+      path +
+        "?start=" +
+        start +
+        "&sort=time&mode=grid" +
+        (category ? "&filter=all&type=" + category : ""),
       signal,
     );
     if (url.pathname.replace(/\/$/, "") !== path) throw new Error(invalid);
@@ -435,6 +493,35 @@ export function createDoubanHandler() {
       /[（(]\s*([\d,]+)\s*[)）]\s*$/,
     );
     const expected = count ? Number(count[1].replaceAll(",", "")) : undefined;
+    const types = Array.from(doc.querySelectorAll(".tabs-more")).find((group) =>
+      clean(group.querySelector(".gray")).startsWith("影片类型"),
+    );
+    const selected = clean(types?.querySelector(".lnk-tab-more"));
+    const split =
+      !category &&
+      !start &&
+      expected > 0 &&
+      selected === "全部" &&
+      ["movie", "tv"].every((id) =>
+        Array.from(types.querySelectorAll(".tabs-more-list a")).some((link) => {
+          const target = new URL(link.getAttribute("href"), url);
+          return (
+            target.origin === origin &&
+            target.pathname === path &&
+            target.searchParams.get("type") === id
+          );
+        }),
+      );
+    if (category) {
+      if (
+        selected !== (category === "movie" ? "电影" : "电视") ||
+        url.searchParams.get("type") !== category ||
+        expected == null
+      )
+        throw new Error("豆瓣影片类型未能核对，未替换本地记录。");
+      for (const film of films)
+        film.medium = category === "movie" ? "film" : "series";
+    }
     if (!films.length && (start || expected !== 0)) {
       throw new Error(invalid);
     }
@@ -452,6 +539,7 @@ export function createDoubanHandler() {
       if (
         nextURL.origin !== origin ||
         nextURL.pathname.replace(/\/$/, "") !== path ||
+        (category && nextURL.searchParams.get("type") !== category) ||
         !Number.isSafeInteger(next) ||
         next !== start + films.length
       )
@@ -462,13 +550,13 @@ export function createDoubanHandler() {
     if (next == null && expected != null && start + films.length !== expected) {
       throw new Error("豆瓣记录不完整，未替换本地记录。");
     }
-    return { films, next, total };
+    return { films, next, total, split, expected };
   }
 
   let activeRequest;
   let cursor;
   return async function receive(message) {
-    const { operation, request, slug, start } = message;
+    const { operation, request, slug, start, category } = message;
     // Looking up a film must never take the sync lock or change its cursor.
     if (operation === "synopsis") return synopsis(message.id);
     if (operation === "cancel") {
@@ -505,7 +593,7 @@ export function createDoubanHandler() {
       ) {
         throw new Error(parseError);
       }
-      if (start === 0) {
+      if (start === 0 && category === undefined) {
         cursor = undefined;
         if (slug !== (await identity(controller.signal)))
           throw new Error(sessionError);
@@ -513,6 +601,7 @@ export function createDoubanHandler() {
         cursor?.request !== request ||
         cursor.operation !== operation ||
         cursor.slug !== slug ||
+        cursor.category !== category ||
         cursor.start !== start
       ) {
         throw new Error(sessionError);
@@ -522,11 +611,22 @@ export function createDoubanHandler() {
         start,
         controller.signal,
         operation === "wishPage" ? "wish" : "collect",
+        category,
       );
+      if (result.split || (category === "movie" && result.next == null)) {
+        cursor = {
+          request,
+          operation,
+          slug,
+          start: 0,
+          category: result.split ? "movie" : "tv",
+        };
+        return result;
+      }
       cursor =
         result.next == null
           ? undefined
-          : { request, operation, slug, start: result.next };
+          : { request, operation, slug, category, start: result.next };
       return result;
     } finally {
       activeRequest = undefined;

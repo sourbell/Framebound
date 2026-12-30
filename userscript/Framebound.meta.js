@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         帧藏 · Framebound
 // @namespace    https://github.com/sourbell/Framebound
-// @version      0.2.0
-// @description  在豆瓣电影中切换 Criterion、BFI《视与听》2022 影评人榜和导演榜、TSPDT 2026 千片榜，查看自己的观影记录。
+// @version      0.3.0
+// @description  在豆瓣电影中浏览 Criterion、BFI、TSPDT 与七份剧集榜单，整理个人收藏，记录重看札记和追剧进度。
 // @author       sourbell
 // @homepageURL  https://github.com/sourbell/Framebound
 // @supportURL   https://github.com/sourbell/Framebound/issues

@@ -2,6 +2,12 @@
 
 2026-12-26 的 [电影索引](../src/tmdb-ids.json) 仅保存 IMDb 标识符 → TMDB **电影**编号。1,354 个 Spine 中，[背景映射](../src/backdrop-ids.json) 提供 1,258 个 IMDb 标识符；本表取其中 1,248 个，目标编号均为互异正整数。这不表示播放器里有 1,248 部可播影片。点击时不需要访问 TMDB，不向外部服务发送用户的观影记录。
 
+## SERIES 剧集
+
+剧集走独立的 `type=tv`，不查电影表。目录的 `tv数字` 是默认剧集编号；手工核实的 `tmdb` 优先，显式 `null` 表示不可用。例如[《极道鲜师》真人剧](https://www.themoviedb.org/tv/63409)用 63409，不能沿用动画编号。以新节目重启的剧用 `editions` 保存起始位置至下一版本之间的 [剧集编号、原名、海报、背景]，例如[《是，首相》](https://www.wikidata.org/wiki/Q3572208)和新版《神秘博士》。切换版本时重新计算对应的季号，个人札记键不动。
+
+EplayerX 根据[季集定位链接](https://eplayerx.com/tmdb-info/detail?id=299167&type=tv&traktSeason=1&traktEpisode=2)传入 `traktSeason` 和 `traktEpisode`，用于明确的单集和续看下一集。整剧条目、分集不一致、篇章合并、连集或无法确定集号时只打开剧集。Rex 使用剧集编号；CapyPlayer 只在点击后复制编号并打开。无可信编号时使用可用的 IMDb 或片名搜索，不构造假的数字链接。播放器能否播放取决于客户端和用户的媒体库。
+
 ## 来源与取舍
 
 - 1,222 个来自与[背景图索引](CATALOG.md)相同的 [TMDB 电影快照 v11](https://huggingface.co/datasets/ada-datadruids/full_tmdb_movies_dataset/tree/13ba9f3a87c60eaa07b235e1cfd2e16cc1c9105c)。除使用其他剧照的 #0008、#0009、#0147 已独立指定编号外，同时要求 IMDb ID 和电影背景文件名匹配。TMDB 数字来自 `id`，不能从图片路径、豆瓣或书脊编号推断。

@@ -49,6 +49,20 @@ export function backdrop(film) {
     return "https://images.metahub.space/background/medium/" + id + "/img";
 }
 
+// The collection feed uses the small portrait path. A medium-sized URL
+// need not exist, even when the same public poster is available at 270px.
+export function doubanPoster(path) {
+  if (typeof path !== "string" || !/^\d{1,2}\/\d{5,14}$/.test(path)) return;
+  const [host, id] = path.split("/");
+  return (
+    "https://img" +
+    host +
+    ".doubanio.com/view/photo/s_ratio_poster/public/p" +
+    id +
+    ".webp"
+  );
+}
+
 export function thumbnail(cover) {
   if (
     !cover?.startsWith(
@@ -63,6 +77,8 @@ export function thumbnail(cover) {
 
 // A second host is only safe if it serves the exact same TMDB file.
 export function alternate(src, kind) {
+  if (src?.includes(".doubanio.com/view/photo/s_ratio_poster/"))
+    return src.replace(/\.webp$/, ".jpg");
   if (src?.startsWith("https://image.tmdb.org/t/p/"))
     return src.replace(
       "https://image.tmdb.org/",

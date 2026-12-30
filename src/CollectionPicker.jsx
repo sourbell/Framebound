@@ -13,6 +13,7 @@ const sources = [
       " 部",
     p.name,
   ]),
+  ["series", "SERIES", "BBC · WGA · 日剧学院赏 · 百想等", "剧集书架"],
 ];
 
 export function CollectionPicker({ source, change }) {

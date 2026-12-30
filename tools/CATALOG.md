@@ -2,6 +2,31 @@
 
 公开仓库仅包含目录及图片引用。下文评分覆盖和离线缩略图数量为个人版维护记录，所有评分快照和缩略图缓存均未提交。直接运行维护脚本之前，请先运行 `node tools/prepare-local.mjs` 补齐空索引；日常构建和测试已自动执行，不需要下载评分或图片。
 
+## SERIES 剧集书架
+
+`src/tv-catalog.json` 是 2026 年 12 月整理的独立快照。七个来源去重后 890 部：英剧 119、美剧 442、日剧 154、韩剧 113，另有 62 部其他地区作品。地区以主制片地区为准，含动画、纪录片等。书架首次打开 BBC Culture 的百佳剧集；各榜独立保留原名次、并列、重复入选与季别。未入榜的个人条目请从「我的收藏」查看。
+
+「全部收录」只是七个来源的并集，不是第八个榜单。每轮按标签顺序从各来源取下一部未展示的剧，以剧集 ID 去重。「多榜优先」只比较不同来源数，同数沿用混合顺序。看过任一季或整剧就计入该剧一次，筛选不改变总覆盖率。单榜发起的临时跨榜搜索仍默认按首播年倒序，不产生综合名次。
+
+- 专业榜单：[BBC Culture 2021 百佳](https://www.bbc.com/culture/article/20211015-the-100-greatest-tv-series-of-the-21st-century)、[WGA 101](https://www.wga.org/writers-room/101-best-lists/101-best-written-tv-series/list)。并列保留相同的 `#` 名次，浏览序号不等于名次。
+- 观众榜与独立榜：[IMDb TV Top 250](https://www.imdb.com/chart/toptv/)（用[第三方留存顺序](https://github.com/mmdju/imdb-top250-api/blob/main/src/fallback-tv.json)，不是实时排名，不含评分）、[Damn Fine TV 500](https://www.damnfinetv.org/top-500)。
+- 奖项：[日剧学院赏最佳作品](https://thetv.jp/feature/drama-academy/archives/department/best-drama/)第 1–129 届；[百想艺术大赏](https://www.baeksangawards.co.kr/en/awards/)最佳电视剧 2005–2026，[历年获奖及提名](https://en.wikipedia.org/wiki/Baeksang_Arts_Award_for_Best_Drama)合计 111 项。年份是颁奖年，届次不是名次。
+- [Rolling Stone 2024 百佳单集](https://au.rollingstone.com/tv/tv-lists/100-best-tv-episodes-of-all-time-list-66326/)，[季集号对照](https://exame.com/pop/os-100-melhores-episodios-de-series-ja-feitos-segundo-a-rolling-stone/)。只取剧集、名次和季集号，不含影评或剧透。只有整剧条目时不推断分季观看。
+- 分季封面备用索引 `src/tv-season-art.json` 单独依据 [TVmaze API](https://www.tvmaze.com/api) 制作，按 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 再分发。以 IMDb 编号确认剧目，再对照首播年、季号和当季年份筛选，排除合并篇章、跨版本重编号和重复图片；仅保留当前书架适用的图片路径，不附图片文件。图片权利属于各自权利人。
+- 片目与图片引用参考 [PtGen](https://github.com/ourbits/PtGen/tree/97ccfeda3a885d69baa59dde7a8af5e85ad483e0/internal_map)、[TMDB 电视快照](https://github.com/dakoop/tmdb-tv-shows)和[图片路径快照](https://www.kaggle.com/datasets/asaniczka/full-tmdb-tv-shows-dataset-2023-150k-shows)。手动对照豆瓣奖项及条目，例：[日本第 31 届](https://movie.douban.com/awards/jtvdrama/31/nominees)、[韩国第 41 届](https://movie.douban.com/awards/100sang/41/nominees)。已播信息如[《瑞克和莫蒂》第九季](https://press.wbd.com/us/ca/media-release/adult-swim-0/new-episodes-rick-and-morty-premiere-may-24-adult-swim)按发行方时间纠正。
+
+全库 3,941 个收录位（含 58 个整剧条目），3,259 个收录位有豆瓣主编号，另有 3 个同季旧编号。880 部至少关联一项，其中 770 部的收录位均已关联；110 部只关联部分季，10 部暂缺编号。旧编号和新版同季只计一次，优先匹配「看过」。缺失用 0 占位，不凭相邻季猜测。剧名、明确季别与已知年份相符时可以列入人工核对，用户确认前不计入已看。索引并非完整播出日历，已看齐仅指当前收录范围。
+
+早期没有分季条目、实际共用整剧条目的作品改为一个收录位，原有本机分季札记保留在追剧历程（`legacySeasons`），不作为整剧短评。参考集数 `episodes` 覆盖 3,178 季，不作为输入上限；`splitEpisodes` 标出分集数不同的版本。参考[历史条目对照](https://github.com/jlshix/movielens-douban-dataset/tree/91793d89f2d98b628cd6cbe55fcfe79bc56daf2a)、[《进击的巨人》第三季上半篇](https://shingeki.tv/news/archives/4797)、[《死神 千年血战篇》官方消息](https://bleach-anime.com/news/?id=71195)。`tmdb` 和 `editions` 只覆盖已核对的版本，不能修改个人记录的原始作品键，详见[播放器映射](PLAYER-IDS.md#series-剧集)。
+
+单独的 `src/tv-art.json` 保存 [TMDB 图片](https://developer.themoviedb.org/docs/image-basics)路径：692 部有字标，其中 280 部为中文，另有 3,347 个分季海报引用。仅使用符合清晰度、对比度和尺寸要求的字标，缺失或加载失败时显示剧名。项目使用 TMDB 数据，未经 TMDB 认可或认证。
+
+日剧书架的整剧图在 `src/tv-catalog.json` 的 `poster` 和 `back` 字段。按原名、年份和篇章补齐 14 张海报和 22 张横图后，154 部均有独立海报，150 部有横图；《与光同行》《恋爱故事》《危险关系》《全为了你》在没有可用横图时以本剧海报展示。豆瓣的海报地址偶尔返回横版宣传图，因此整剧优先用核对过的竖版，分季仍优先使用对应季的图片。两个豆瓣作品键分别关联[《银河的一票》](https://www.themoviedb.org/tv/314639)和[《直到T恤干透》](https://www.themoviedb.org/tv/322570)的图片；[第 129 届日剧学院赏](https://thetv.jp/feature/drama-academy/129/nominees/drama/3462/)可核对后者原名。《死神 千年血战篇》选用[2022 年篇章](https://www.themoviedb.org/tv/30984/season/2)的海报与首集横图。以上只更新图片引用，不改作品键、豆瓣编号或播放映射。
+
+运行 `node tools/series-catalog.mjs --check` 校验目录、别名和图片；`--gaps` 列出缺少豆瓣关联的收录位。更新图片时，以实际剧集 TMDB 编号为键准备审阅过的本地 JSON，例如 `{"tv1396":{"title":"绝命毒师 (TV Series 2008)","logo":["zh","路径主干",85,"zh-CN"],"seasons":[[1,"图片主干",2008]]}}`。路径主干是去掉扩展名的字母数字串，分数使用 `tools/logo-quality.mjs` 的可读性结果，不是观众评分。先执行 `--audit 文件名` 检查新增季，再用 `--art 文件名` 从完整快照生成引用。两者均不联网，不自动追加新季或写入豆瓣编号。
+
+维护时保持作品键 `id` 和分季位置稳定，不能用排名或年份做个人札记键。`ids` 依次为各季豆瓣编号；`whole` 代表整剧；`volumes` 按季序保存 [播出年, 豆瓣海报引用]；`eras` 用于重新编号的版本，`labels` 用于篇章。`sources` 中 `season` 和 `through` 限定入选范围，`episode` 是单集或连集标记。更新后运行 `npm test` 和 `npm run test:userscript`。不得把本机个人片库、评分快照或图片缓存写入目录。
+
 ## 今晚看什么 · 参考片长
 
 `src/film-minutes.json` 按单片的 `filmKey` 保存正整数分钟数。先按名次和 IMDb 编号核对本目录的 TSPDT 2026 原表和应用片单，再沿用已审核的作品键与原表片长（《秘境里斯本》电影版 272 分钟，《奥林匹亚》两部合计 231 分钟）。其余 CC 单片按 IMDb 与 TMDB 电影双编号匹配[分类索引使用的 TMDB v11 快照](category-projection.mjs)。不按片名猜测、不使用整套片长，不收录未知值或 0。版本不同，实际播放时间可能有差异。

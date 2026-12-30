@@ -1,5 +1,6 @@
 import { filmKey, linkRewatches } from "./collection.js";
 import { subjectFor } from "./synopsis.js";
+import { reconcileSeries } from "./series.js";
 
 // A read-only title/year match is not authority to change a Douban subject.
 export function writeTarget(data, collection, film) {
@@ -74,7 +75,7 @@ export function withDoubanLists(
     throw new Error("豆瓣账号发生变化，请重新确认后再同步。");
   const remoteWishes = new Set(wishRows.map((row) => row.id));
   const previous = new Map(data.synced.map((row) => [row.id, row]));
-  return {
+  return reconcileSeries({
     ...data,
     account,
     syncedAt: Date.now(),
@@ -89,7 +90,7 @@ export function withDoubanLists(
     dismissedWishes: (data.dismissedWishes ?? []).filter((item) =>
       item.id ? remoteWishes.has(item.id) : remoteWishes.size > 0,
     ),
-  };
+  });
 }
 
 // Only local wishes live in data.wishes. A local-only removal must survive

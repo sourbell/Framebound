@@ -1,5 +1,6 @@
 import { createDoubanHandler, routeDouban } from "./douban-client.js";
 import { parseImprint } from "./imprintLink.js";
+import { readPoster } from "./douban-poster.js";
 
 const name = chrome.runtime.getManifest().name;
 routeDouban(name, () => {
@@ -32,7 +33,11 @@ routeDouban(name, () => {
       message?.channel !== "criterion:sync"
     )
       return;
-    receive(message).then(
+    const result =
+      message.operation === "poster"
+        ? readPoster(message.url)
+        : receive(message);
+    result.then(
       (value) => reply({ value }),
       (error) => reply({ error: error.message, code: error.code }),
     );

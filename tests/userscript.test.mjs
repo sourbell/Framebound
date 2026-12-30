@@ -124,7 +124,11 @@ function tab(
     cancelAnimationFrame: clearTimeout,
     innerWidth: 1200,
     innerHeight: 850,
-    scrollTo: (...args) => scrolls.push(args),
+    scrollY: 0,
+    scrollTo: (...args) => {
+      sandbox.scrollY = args[0]?.top ?? args[1] ?? 0;
+      scrolls.push(args);
+    },
     addEventListener: window.addEventListener,
     removeEventListener: window.removeEventListener,
     history: {
@@ -194,6 +198,7 @@ function tab(
     listeners,
     navigation,
     scrolls,
+    scrollTo: sandbox.scrollTo,
   };
 }
 
@@ -1014,7 +1019,13 @@ test("保留夹笺：补记旧日期或主动取消归档时，不把夹笺移�
   }
 });
 
-async function reviewDiary(t, privateMark, original, repeatDate) {
+async function reviewDiary(
+  t,
+  privateMark,
+  original,
+  repeatDate,
+  series = false,
+) {
   const local = [
     {
       key: "db1291557",
@@ -1036,61 +1047,78 @@ async function reviewDiary(t, privateMark, original, repeatDate) {
     });
   const library = JSON.stringify({
     account: "cinefan",
-    synced: [{ id: "1291557", title: "花样年华", date: "2020-02-14" }],
+    synced: [
+      series
+        ? { id: "2373195", title: "绝命毒师 第一季", date: "2020-02-14" }
+        : { id: "1291557", title: "花样年华", date: "2020-02-14" },
+    ],
     local,
     wishes: [],
     bindings: {},
   });
   const values = new Map([[personal, library]]);
   const writes = [];
-  const subject = "/subject/1291557/";
-  const interest = "/j/subject/1291557/interest";
-  const page = tab(t, "/framebound#subject/1291557/diary", {
-    values,
-    reply(path, _, options) {
-      if (path === subject)
-        return (
-          signedIn("/") +
-          '<meta property="og:url" content="' +
-          origin +
-          subject +
-          '">' +
-          '<div id="interest_sect_level"><a name="pbtn-1291557" class="collect_btn"></a>' +
-          '<form class="miniform" method="post" action="remove"><input name="ck" value="sample"></form></div>'
-        );
-      if (path !== interest) return signedIn(path);
-      if (options.method === "POST") {
-        writes.push(Object.fromEntries(options.body));
-        return JSON.stringify({ r: 0 });
-      }
-      // The read-back uses the actual submitted text; sharing is preselected.
-      return JSON.stringify({
-        interest_status: "collect",
-        tags: [],
-        my_tags: [],
-        popular_tags: [],
-        html:
-          '<form method="post" action="' +
-          interest +
-          '">' +
-          '<input type="radio" name="interest" value="wish">' +
-          '<input type="radio" name="interest" value="collect" checked>' +
-          '<input type="hidden" name="rating" value="4">' +
-          '<input type="hidden" name="foldcollect" value="F">' +
-          '<input type="text" name="tags">' +
-          '<textarea name="comment" maxlength="350">' +
-          (writes.at(-1)?.comment ?? original) +
-          "</textarea>" +
-          '<input type="checkbox" name="private"' +
-          (privateMark ? " checked" : "") +
-          ">" +
-          '<input type="checkbox" name="share-shuo" value="douban" checked>' +
-          '<input type="checkbox" name="share-sina" value="sina" checked></form>',
-      });
+  if (series) {
+    values.set("afterimage.v1.catalogueSource", JSON.stringify("series"));
+    values.set("afterimage.v1.seriesList", JSON.stringify("imdb"));
+  }
+  const id = series ? "2373195" : "1291557";
+  const subject = "/subject/" + id + "/";
+  const interest = "/j/subject/" + id + "/interest";
+  const page = tab(
+    t,
+    series ? "/framebound" : "/framebound#subject/1291557/diary",
+    {
+      values,
+      reply(path, _, options) {
+        if (path === subject)
+          return (
+            signedIn("/") +
+            '<meta property="og:url" content="' +
+            origin +
+            subject +
+            '">' +
+            '<div id="interest_sect_level"><a name="pbtn-' +
+            id +
+            '" class="collect_btn"></a>' +
+            '<form class="miniform" method="post" action="remove"><input name="ck" value="sample"></form></div>'
+          );
+        if (path !== interest) return signedIn(path);
+        if (options.method === "POST") {
+          writes.push(Object.fromEntries(options.body));
+          return JSON.stringify({ r: 0 });
+        }
+        // The read-back uses the actual submitted text; sharing is preselected.
+        return JSON.stringify({
+          interest_status: "collect",
+          tags: [],
+          my_tags: [],
+          popular_tags: [],
+          html:
+            '<form method="post" action="' +
+            interest +
+            '">' +
+            '<input type="radio" name="interest" value="wish">' +
+            '<input type="radio" name="interest" value="collect" checked>' +
+            '<input type="hidden" name="rating" value="4">' +
+            '<input type="hidden" name="foldcollect" value="F">' +
+            '<input type="text" name="tags">' +
+            '<textarea name="comment" maxlength="350">' +
+            (writes.at(-1)?.comment ?? original) +
+            "</textarea>" +
+            '<input type="checkbox" name="private"' +
+            (privateMark ? " checked" : "") +
+            ">" +
+            '<input type="checkbox" name="share-shuo" value="douban" checked>' +
+            '<input type="checkbox" name="share-sina" value="sina" checked></form>',
+        });
+      },
     },
-  });
+  );
   const find = (selector) => page.document.querySelector(selector);
-  await waitFor(t, () => assert.ok(find(".timeline .entry")));
+  await waitFor(t, () =>
+    assert.ok(find(series ? ".tv-volumes .watched" : ".timeline .entry")),
+  );
   assert.ok(!page.requests.some(([path]) => path === interest));
   t.after(() => {
     assert.deepEqual(
@@ -1824,3 +1852,1664 @@ for (const outcome of ["stop", "failure"]) {
     },
   );
 }
+
+test("剧集书架 reads the shared archive, scopes seasons and returns to films without writes or navigation", async (t) => {
+  const saved = JSON.stringify({
+    local: [{ key: "film", spine: 147, date: "2019-05-08" }],
+    wishes: [],
+    bindings: {},
+    synced: [
+      { id: "2373195", title: "绝命毒师 第一季", date: "2021-05-15" },
+      { id: "26302614", title: "请回答1988", date: "2020-03-03" },
+    ],
+    syncedWishes: [{ id: "6952149", title: "绝命毒师 第五季", date: "" }],
+  });
+  const source = "afterimage.v1.catalogueSource";
+  const values = new Map([[personal, saved]]);
+  const page = await readyTab(t, values);
+  const find = (selector) => page.document.querySelector(selector);
+  const open = (label) =>
+    Array.from(page.document.querySelectorAll(".collection-menu button"))
+      .find((b) => b.textContent.startsWith(label))
+      .click();
+  const click = (label) =>
+    Array.from(page.document.querySelectorAll(".series-page button"))
+      .find((b) => b.textContent.trim() === label)
+      .click();
+  open("SERIES");
+  await waitFor(t, () =>
+    assert.equal(find(".tv-feature h1")?.textContent, "The Wire"),
+  );
+  click("IMDb 250");
+  await waitFor(t, () =>
+    assert.equal(find(".tv-feature h1")?.textContent, "Breaking Bad"),
+  );
+  assert.equal(values.get(source), JSON.stringify("series"));
+  assert.equal(
+    find(".tv-volumes [aria-pressed=true]").getAttribute("aria-label"),
+    "S02 · 暂无记录",
+  );
+  assert.equal(
+    find(".tv-volumes .watched").getAttribute("aria-label"),
+    "S01 · 已看 2021.05.15",
+  );
+  click("滚石 #1 S05E14");
+  await waitFor(t, () => assert.match(find(".tv-status").textContent, /想看/));
+  assert.match(find(".tv-actions a").href, /6952149/);
+  click("追剧历程");
+  await waitFor(t, () =>
+    assert.equal(page.document.querySelectorAll(".tv-entry").length, 2),
+  );
+  page.document.querySelectorAll(".tv-entry")[1].click();
+  await waitFor(t, () =>
+    assert.equal(find(".tv-feature h1")?.textContent, "请回答1988"),
+  );
+  assert.match(find(".tv-status").textContent, /2020.03.03/);
+  click("补完计划");
+  await waitFor(t, () =>
+    assert.equal(page.document.querySelectorAll(".tv-card").length, 1),
+  );
+  assert.equal(find(".tv-card strong").textContent, "绝命毒师");
+  open("CRITERION");
+  await waitFor(t, () => assert.ok(find(".rail .current")));
+  assert.equal(values.get(source), JSON.stringify("criterion"));
+  assert.equal(values.get(personal), saved);
+  assert.deepEqual(page.pageStorage, []);
+  assert.deepEqual(page.navigation, []);
+});
+
+async function tvTab(t, values, reply, preferred) {
+  const state =
+    values ??
+    new Map([
+      [
+        personal,
+        JSON.stringify({
+          local: [],
+          wishes: [],
+          bindings: {},
+          synced: [],
+          syncedWishes: [],
+        }),
+      ],
+      ["afterimage.v1.catalogueSource", JSON.stringify("series")],
+    ]);
+  if (preferred)
+    state.set("afterimage.v1.seriesList", JSON.stringify(preferred));
+  const page = await readyTab(t, state, reply);
+  const find = (selector) => page.document.querySelector(selector);
+  const click = (text) =>
+    Array.from(page.document.querySelectorAll("button"))
+      .find((b) => b.textContent.trim() === text)
+      .click();
+  const event = (type) =>
+    new page.document.defaultView.Event(type, {
+      bubbles: true,
+      cancelable: true,
+    });
+  function type(selector, text) {
+    const el = find(selector);
+    Object.getOwnPropertyDescriptor(
+      Object.getPrototypeOf(el),
+      "value",
+    ).set.call(el, text);
+    el.dispatchEvent(event("input"));
+  }
+  await waitFor(t, () => assert.ok(find(".tv-feature")));
+  return {
+    find,
+    click,
+    type,
+    page,
+    values: state,
+    saved: () => JSON.parse(state.get(personal)),
+    save: () => find(".tv-diary form").dispatchEvent(event("submit")),
+  };
+}
+
+test("SERIES keeps the edited season in view, guards drafts, and restores rewatches after reopening", async (t) => {
+  const { find, click, type, page, values, saved, save } = await tvTab(
+    t,
+    undefined,
+    undefined,
+    "imdb",
+  );
+  click("本机补记");
+  await waitFor(t, () => assert.ok(find(".tv-diary textarea")));
+  type(".tv-diary textarea", "再看沙漠");
+  click("取消");
+  await waitFor(t, () =>
+    assert.match(find("dialog")?.textContent ?? "", /继续编辑/),
+  );
+  click("继续编辑");
+  await waitFor(t, () =>
+    assert.equal(find(".tv-diary textarea")?.value, "再看沙漠"),
+  );
+  save();
+  await waitFor(t, () =>
+    assert.match(find(".tv-visit")?.textContent ?? "", /再看沙漠/),
+  );
+  assert.equal(saved().seriesNotes["tv1396:1"].note, "再看沙漠");
+  assert.equal(find(".tv-actions a").href, origin + "/subject/2373195/");
+  click("追加重看");
+  await waitFor(t, () => assert.ok(find(".tv-diary textarea")));
+  type(".tv-diary textarea", "同日重温");
+  save();
+  await waitFor(t, () =>
+    assert.equal(page.document.querySelectorAll(".tv-visit").length, 2),
+  );
+  assert.equal(saved().seriesRewatches["tv1396:1"][0].note, "同日重温");
+  assert.deepEqual(page.requests, []);
+  const reopened = await tvTab(t, values);
+  reopened.click("追剧历程");
+  await waitFor(t, () =>
+    assert.match(reopened.find(".tv-entry")?.textContent ?? "", /同日重温/),
+  );
+  reopened.type(".tv-journal input", "沙漠");
+  await waitFor(t, () =>
+    assert.equal(
+      reopened.page.document.querySelectorAll(".tv-entry").length,
+      1,
+    ),
+  );
+  reopened.find(".tv-entry").click();
+  await waitFor(t, () =>
+    assert.match(reopened.find(".tv-actions a")?.href ?? "", /2373195/),
+  );
+  reopened.click("追剧历程");
+  await waitFor(t, () =>
+    assert.equal(reopened.find(".tv-journal input")?.value, "沙漠"),
+  );
+  reopened.find(".tv-read-entry").click();
+  await waitFor(t, () =>
+    assert.match(
+      reopened.find('.tv-visit[aria-current="true"]')?.textContent ?? "",
+      /初看.*再看沙漠/,
+    ),
+  );
+  assert.equal(reopened.page.document.querySelectorAll(".tv-visit").length, 2);
+  assert.equal(
+    reopened.page.document.querySelectorAll('.tv-visit[aria-current="true"]')
+      .length,
+    1,
+  );
+  assert.deepEqual(reopened.page.navigation, []);
+});
+
+test("SERIES title treatments keep the readable title when images fail, and use season-specific artwork", async (t) => {
+  const { find, page, click, type } = await tvTab(t);
+  find('[aria-label="搜索剧集"]').click();
+  await waitFor(t, () => assert.ok(find(".tv-find input")));
+  type(".tv-find input", "请回答1988");
+  await waitFor(t, () =>
+    assert.equal(find(".tv-feature h1")?.textContent, "请回答1988"),
+  );
+  const mark = find(".tv-feature h1 img");
+  assert.match(
+    mark?.src ?? "",
+    /^https:\/\/image\.tmdb\.org\/t\/p\/w500\/[a-zA-Z0-9]+\.png$/,
+  );
+  assert.equal(mark.getAttribute("alt"), "");
+  mark.dispatchEvent(new page.document.defaultView.Event("error"));
+  await waitFor(t, () =>
+    assert.match(
+      find(".tv-feature h1 img")?.src ?? "",
+      /media\.themoviedb\.org/,
+    ),
+  );
+  find(".tv-feature h1 img").dispatchEvent(
+    new page.document.defaultView.Event("error"),
+  );
+  await waitFor(t, () => assert.ok(!find(".tv-feature h1 img")));
+  assert.equal(find(".tv-feature h1").textContent, "请回答1988");
+  type(".tv-find input", "伦敦生活");
+  await waitFor(t, () =>
+    assert.equal(find(".tv-feature h1")?.textContent, "Fleabag"),
+  );
+  find(".tv-volumes button:nth-child(2)").click();
+  await waitFor(t, () =>
+    assert.match(find(".tv-season-title")?.textContent ?? "", /S02/),
+  );
+  click("本机补记");
+  await waitFor(t, () => assert.ok(find(".tv-diary .tv-cover img")?.src));
+  const get = () => find(".tv-diary .tv-cover img");
+  const first = get().src;
+  assert.match(first, /tvmaze|tmdb|doubanio/);
+  get().dispatchEvent(new page.document.defaultView.Event("error"));
+  await waitFor(t, () => assert.ok(get() && get().src !== first));
+  assert.match(get().src, /vFn0nLPcIggPH5LTWWaJ2hcsGlc/);
+});
+
+test("SERIES edition search updates the year, artwork, subject, player and ranked shortcuts together", async (t) => {
+  const { page, find, type, click } = await tvTab(t);
+  find('[aria-label="搜索剧集"]').click();
+  await waitFor(t, () => assert.ok(find(".tv-find input")));
+  type(".tv-find input", "是，首相");
+  await waitFor(t, () =>
+    assert.equal(find(".tv-feature h1")?.textContent, "Yes, Prime Minister"),
+  );
+  assert.match(find(".tv-meta").textContent, /1986/);
+  assert.match(find(".tv-second").textContent, /^是，首相$/);
+  assert.match(find(".tv-card strong").textContent, /^是，首相$/);
+  assert.match(find(".tv-actions a").href, /1441948/);
+  assert.match(find(".tv-actions .player-open").href, /12597/);
+  await waitFor(t, () =>
+    assert.match(
+      find(".tv-card .tv-cover img")?.src ?? "",
+      /2187836471|62iJZnzgtC3mCUsAnR1u4VnvmRR/,
+    ),
+  );
+  click("IMDb #164 是，大臣");
+  await waitFor(t, () =>
+    assert.equal(find(".tv-feature h1")?.textContent, "Yes Minister"),
+  );
+  assert.match(find(".tv-meta").textContent, /1980/);
+  assert.match(find(".tv-actions a").href, /4937405/);
+  assert.match(find(".tv-actions .player-open").href, /4549/);
+  assert.deepEqual(page.navigation, []);
+});
+
+test("SERIES episode progress resumes on the right episode, autocompletes nothing and clears only after saving the last visit", async (t) => {
+  const { page, find, click, values, saved, type, save } = await tvTab(
+    t,
+    undefined,
+    undefined,
+    "imdb",
+  );
+  click("记进度");
+  await waitFor(t, () => assert.ok(find("dialog input[type=number]")));
+  type("dialog input[type=number]", "4");
+  find("dialog form").dispatchEvent(
+    new page.document.defaultView.Event("submit", {
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  await waitFor(t, () =>
+    assert.equal(saved().seriesProgress?.["tv1396:1"]?.episode, 4),
+  );
+  assert.equal(saved().synced.length, 0);
+  assert.match(find(".tv-status").textContent, /看到 4.*7 集/);
+  assert.match(find(".player-open").href, /traktSeason=1&traktEpisode=5/);
+  click("补完计划");
+  await waitFor(t, () =>
+    assert.match(find(".tv-plan-line")?.textContent ?? "", /S01.*第 5 集/),
+  );
+  const reopened = await tvTab(t, values);
+  await waitFor(t, () =>
+    assert.match(reopened.find(".tv-status")?.textContent ?? "", /看到 4/),
+  );
+  find(".tv-status button").click();
+  await waitFor(t, () => assert.ok(find("dialog form")));
+  click("已看完，补记日期");
+  await waitFor(t, () => assert.ok(find(".tv-diary textarea")));
+  assert.equal(saved().seriesProgress["tv1396:1"].episode, 4);
+  save();
+  await waitFor(t, () => assert.ok(saved().seriesNotes?.["tv1396:1"]));
+  assert.deepEqual(saved().seriesProgress, {});
+  assert.deepEqual(page.requests, []);
+});
+
+test("SERIES public review previews the exact season, keeps the original and requires separate broadcast-free confirmation", async (t) => {
+  const diary = await reviewDiary(t, false, "最初的短评", null, true);
+  const { page, find, values, writes } = diary;
+  const click = (text) =>
+    Array.from(page.document.querySelectorAll("button"))
+      .find((b) => b.textContent.trim() === text)
+      .click();
+  find(".tv-volumes .watched").click();
+  await waitFor(t, () =>
+    assert.equal(find(".tv-actions a")?.href, origin + "/subject/2373195/"),
+  );
+  click("本季札记");
+  await waitFor(t, () => assert.ok(find(".tv-visit")));
+  click("追加重看");
+  await waitFor(t, () => assert.ok(find(".tv-diary textarea")));
+  const text = find(".tv-diary textarea");
+  const ev = (type) =>
+    new page.document.defaultView.Event(type, {
+      bubbles: true,
+      cancelable: true,
+    });
+  Object.getOwnPropertyDescriptor(
+    Object.getPrototypeOf(text),
+    "value",
+  ).set.call(text, "落日");
+  text.dispatchEvent(ev("input"));
+  find(".tv-diary form").dispatchEvent(ev("submit"));
+  await waitFor(t, () => assert.ok(find(".tv-diary [role=status]")));
+  const record = JSON.parse(values.get(personal)).seriesRewatches[
+    "tv1396:1"
+  ][0];
+  assert.equal(record.note, "落日");
+  assert.deepEqual(writes, []);
+  click("预览豆瓣短评");
+  await waitFor(t, () => assert.ok(find(".review-preview")));
+  const expected =
+    "最初的短评\n\n" + record.date.replaceAll("-", ".") + " 重看 · 落日";
+  assert.equal(find(".review-preview").textContent, expected);
+  assert.equal(find(".review-panel h2").textContent, "绝命毒师 · S01");
+  await confirmPublicReview(t, diary, expected);
+  assert.equal(
+    page.requests.filter(
+      ([path, method]) =>
+        method === "POST" && path === "/j/subject/2373195/interest",
+    ).length,
+    1,
+  );
+});
+
+test("SERIES verifies suggestions without guessing, moves to the right season and supports title submission", async (t) => {
+  const original = {
+    local: [],
+    wishes: [],
+    bindings: {},
+    synced: [
+      {
+        id: "98765433",
+        title: "绝命毒师 第三季",
+        year: 2010,
+        date: "2022-01-07",
+      },
+      {
+        id: "98765435",
+        title: "绝命毒师 第五季",
+        year: 2012,
+        date: "2022-02-05",
+      },
+    ],
+    syncedWishes: [],
+  };
+  const values = new Map([
+    [personal, JSON.stringify(original)],
+    ["afterimage.v1.catalogueSource", JSON.stringify("series")],
+  ]);
+  const { find, type, click, page, saved } = await tvTab(
+    t,
+    values,
+    undefined,
+    "imdb",
+  );
+  find(".tv-review-queue").click();
+  await waitFor(t, () =>
+    assert.match(find(".tv-season-title").textContent, /S03/),
+  );
+  assert.ok(!find(".tv-volumes .watched"));
+  assert.match(find(".tv-review-seasons")?.textContent ?? "", /S03.*S05/);
+  find(".tv-bind").click();
+  await waitFor(t, () => assert.ok(find(".tv-match input")));
+  assert.match(
+    find(".tv-candidates button:disabled")?.textContent ?? "",
+    /S05/,
+  );
+  type(".tv-match input", "绝命毒师 第三季");
+  find(".tv-match form").dispatchEvent(
+    new page.document.defaultView.Event("submit", {
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  await waitFor(t, () =>
+    assert.match(find(".tv-proof")?.textContent ?? "", /98765433/),
+  );
+  assert.deepEqual(saved(), original);
+  click("确认关联");
+  await waitFor(t, () =>
+    assert.match(find(".tv-season-title")?.textContent ?? "", /S05/),
+  );
+  assert.equal(saved().seriesBindings["tv1396:5"], undefined);
+  find(".tv-bind").click();
+  await waitFor(t, () => assert.ok(find(".tv-candidates button")));
+  find(".tv-candidates button").click();
+  await waitFor(t, () =>
+    assert.match(find(".tv-proof")?.textContent ?? "", /98765435/),
+  );
+  click("确认关联");
+  await waitFor(t, () =>
+    assert.match(find(".tv-blank")?.textContent ?? "", /已核对所有匹配建议/),
+  );
+  assert.equal(saved().seriesBindings["tv1396:3"], "98765433");
+  click("返回书架");
+  await waitFor(t, () =>
+    assert.match(
+      find(".tv-volumes .watched")?.getAttribute("aria-label") ?? "",
+      /S03/,
+    ),
+  );
+  assert.deepEqual(page.requests, []);
+});
+
+test("SERIES imports short reviews into the exact season, preserves adjacent episode progress and reopens without duplicate entries", async (t) => {
+  const original = {
+    local: [],
+    wishes: [],
+    bindings: {},
+    synced: [],
+    syncedWishes: [],
+    seriesProgress: {
+      "tv1396:1": { episode: 4, updated: 1 },
+      "tv1396:2": { episode: 2, updated: 2 },
+    },
+  };
+  const values = new Map([
+    [personal, JSON.stringify(original)],
+    ["afterimage.v1.catalogueSource", JSON.stringify("series")],
+  ]);
+  const reply = (path) =>
+    signedIn(path)
+      .replace("1291557", "2373195")
+      .replace("花样年华", "绝命毒师 第一季")
+      .replace("1295399", "6952149")
+      .replace("七武士", "绝命毒师 第五季")
+      .replace(
+        /(<span class="date">.*?<\/span>)/,
+        path.includes("/collect?")
+          ? '$1<span class="comment">其他内容不入库<br>2024.11.02 重看 · 沙漠里的声音<br>2022.08.09 初看 · 绿色帐篷</span>'
+          : "$1",
+      );
+  for (let i = 0; i < 2; i++) {
+    const { find, click, page, saved } = await tvTab(t, values, reply, "imdb");
+    const before = values.get(personal);
+    find('button[aria-label="同步豆瓣"]').click();
+    await waitFor(t, () => assert.ok(find("dialog .sync-box button")));
+    click("同步「看过」和「想看」");
+    await waitFor(t, () =>
+      assert.match(
+        find("dialog .notice")?.textContent ?? "",
+        /「看过」1 条，匹配 1 条.*覆盖 1 部剧.*「想看」1 条，匹配 1 条.*1 条初看记录、1 次重看/,
+      ),
+    );
+    assert.equal(values.get(personal), before);
+    click("确认导入");
+    await waitFor(t, () => assert.ok(!find("dialog .notice")));
+    assert.equal(saved().synced[0].id, "2373195");
+    assert.deepEqual(saved().seriesProgress, {
+      "tv1396:2": { episode: 2, updated: 2 },
+    });
+    assert.doesNotMatch(values.get(personal), /其他内容不入库/);
+    assert.equal(lists(page).length, 2);
+  }
+  const reopened = await tvTab(t, values, reply);
+  assert.match(reopened.find(".tv-status").textContent, /看到 2/);
+  reopened.click("追剧历程");
+  await waitFor(t, () =>
+    assert.equal(
+      reopened.page.document.querySelectorAll(".tv-entry").length,
+      2,
+    ),
+  );
+  assert.match(
+    reopened.find(".tv-journal").textContent,
+    /2024.11.02.*S01.*沙漠里的声音.*2022.08.09.*S01.*绿色帐篷/,
+  );
+  assert.deepEqual(reopened.page.requests, []);
+});
+
+test("SERIES can verify, detach, restore or correct a subject without navigating or writing to Douban", async (t) => {
+  const saved = {
+    local: [],
+    wishes: [],
+    bindings: {},
+    synced: [{ id: "98765432", title: "绝命毒师 第一季", date: "2024-08-17" }],
+    syncedWishes: [],
+  };
+  const values = new Map([
+    [personal, JSON.stringify(saved)],
+    ["afterimage.v1.catalogueSource", JSON.stringify("series")],
+  ]);
+  const tv = await tvTab(t, values, undefined, "imdb");
+  const { find, click, page } = tv;
+  const open = async () => {
+    find(".tv-bind").click();
+    await waitFor(t, () => assert.ok(find(".tv-match")));
+  };
+  await open();
+  find(".tv-candidates button").click();
+  await waitFor(t, () =>
+    assert.match(find(".tv-proof")?.textContent ?? "", /98765432/),
+  );
+  assert.deepEqual(tv.saved(), saved);
+  click("确认关联");
+  await waitFor(t, () =>
+    assert.match(find(".tv-status")?.textContent ?? "", /2024.08.17/),
+  );
+  assert.match(find(".tv-actions a").href, /98765432/);
+  await open();
+  click("解除关联");
+  await waitFor(t, () => assert.ok(find(".tv-proof")));
+  click("确认解除");
+  await waitFor(t, () =>
+    assert.match(find(".tv-status")?.textContent ?? "", /待核对/),
+  );
+  await open();
+  click("恢复默认");
+  await waitFor(t, () =>
+    assert.match(find(".tv-proof")?.textContent ?? "", /2373195/),
+  );
+  click("恢复默认");
+  await waitFor(t, () =>
+    assert.match(find(".tv-actions a")?.href ?? "", /2373195/),
+  );
+  assert.deepEqual(tv.saved().seriesBindings, {});
+  assert.deepEqual(page.requests, []);
+  assert.deepEqual(page.navigation, []);
+});
+
+test("我的收藏从豆瓣原始条目出发：电影、剧集、未入榜和缺日期的想看都能找到", async (t) => {
+  const saved = JSON.stringify({
+    local: [],
+    wishes: [],
+    bindings: {},
+    synced: [
+      { id: "1291557", title: "花样年华", date: "2024-06-07" },
+      { id: "2373195", title: "绝命毒师 第一季", date: "2024-06-08" },
+      { id: "99880101", title: "小城未眠", date: "2024-06-09" },
+    ],
+    syncedWishes: [{ id: "99880102", title: "另一部小城未眠", date: "" }],
+  });
+  const values = new Map([[personal, saved]]);
+  const page = await readyTab(t, values);
+  const { document } = page;
+  const enter = [...document.querySelectorAll("header nav button")].find(
+    (b) => b.textContent === "我的收藏",
+  );
+  assert.ok(enter, "电影顶栏应该能直接进入我的收藏");
+  enter.click();
+  await waitFor(t, () =>
+    assert.ok(document.querySelector('[aria-label="我的收藏"]')),
+  );
+  const rows = [
+    ...document.querySelectorAll(
+      '[aria-label="我的收藏"] [aria-haspopup="dialog"]',
+    ),
+  ];
+  assert.deepEqual(
+    rows.map((b) => b.querySelector("strong")?.textContent),
+    ["小城未眠", "绝命毒师 第一季", "花样年华", "另一部小城未眠"],
+  );
+  assert.match(rows.at(-1).textContent, /想看.*日期未知/);
+  assert.equal(values.get(personal), saved);
+  assert.deepEqual(lists(page), []);
+});
+
+test("我的收藏 is shared by SERIES: unlisted detail, media filters, notes, reset and return", async (t) => {
+  const data = {
+    local: [],
+    wishes: [],
+    bindings: {},
+    synced: [
+      { id: "1291557", title: "花样年华", date: "2020-01-01" },
+      { id: "2373195", title: "绝命毒师 第一季", date: "2025-08-18" },
+      {
+        id: "90050101",
+        title: "长夜 第二季",
+        aliases: ["A Long Night"],
+        date: "2024-01-03",
+        firstNote: { date: "2024-01-02", note: "山间的雪" },
+        rewatches: [{ date: "2025-09-10", note: "另一场雪" }],
+        myRating: 5,
+      },
+    ],
+    syncedWishes: [{ id: "90050102", title: "新片", date: "" }],
+  };
+  const saved = JSON.stringify(data);
+  const values = new Map([
+    [personal, saved],
+    ["afterimage.v1.catalogueSource", JSON.stringify("series")],
+  ]);
+  const { find, click, type, page } = await tvTab(t, values);
+  const buttons = () => [
+    ...page.document.querySelectorAll(
+      '[aria-label="我的收藏"] [aria-haspopup="dialog"] strong',
+    ),
+  ];
+  click("我的收藏");
+  await waitFor(t, () => assert.equal(buttons().length, 4));
+  click("剧集");
+  await waitFor(t, () => assert.equal(buttons().length, 2));
+  click("未入榜");
+  await waitFor(t, () => assert.equal(buttons().length, 1));
+  type('[aria-label="搜索我的收藏"]', "另一场雪");
+  await waitFor(t, () =>
+    assert.equal(buttons()[0]?.textContent, "长夜 第二季"),
+  );
+  buttons()[0].closest("button").click();
+  await waitFor(t, () => assert.ok(find('dialog[aria-label="长夜 第二季"]')));
+  assert.match(
+    find("dialog").textContent,
+    /2025\.09\.10.*另一场雪.*2024\.01\.02.*山间的雪/s,
+  );
+  assert.match(find("dialog").textContent, /5.*星/);
+  assert.equal(
+    find("dialog a").href,
+    "https://movie.douban.com/subject/90050101/",
+  );
+  find('dialog [aria-label="关闭"]').click();
+  await waitFor(t, () => assert.ok(!find("dialog")));
+  assert.equal(buttons().length, 1);
+  type('[aria-label="搜索我的收藏"]', "不存在");
+  await waitFor(t, () => assert.equal(buttons().length, 0));
+  click("清除筛选");
+  await waitFor(t, () => assert.equal(buttons().length, 4));
+  click("返回片单");
+  await waitFor(t, () => assert.ok(find(".tv-feature")));
+  assert.deepEqual(page.requests, []);
+  assert.equal(values.get(personal), saved);
+});
+
+test("我的收藏 goes to the exact season or film rank, then restores its search without modifying records", async (t) => {
+  const data = {
+    local: [],
+    wishes: [],
+    bindings: {},
+    synced: [
+      { id: "1291557", title: "花样年华", date: "2010-05-19" },
+      { id: "6952149", title: "绝命毒师 第五季", date: "2024-09-21" },
+      { id: "1307914", title: "无间道", date: "2017-05-08" },
+    ],
+  };
+  const saved = JSON.stringify(data);
+  const state = new Map([
+    [personal, saved],
+    ["afterimage.v1.catalogueSource", JSON.stringify("series")],
+  ]);
+  const { find, click, type, page } = await tvTab(t, state);
+  const search = '[aria-label="搜索我的收藏"]';
+  const go = async (title, label) => {
+    click("我的收藏");
+    await waitFor(t, () => assert.ok(find(search)));
+    type(search, title);
+    await waitFor(t, () =>
+      assert.equal(find(".archive-card strong")?.textContent, title),
+    );
+    page.scrollTo(0, 655);
+    find(".archive-card").click();
+    await waitFor(t, () => assert.ok(find("dialog")));
+    click(label);
+  };
+  await go("绝命毒师 第五季", "滚石 #1 S05E14");
+  await waitFor(t, () =>
+    assert.match(find(".tv-actions a")?.href ?? "", /6952149/),
+  );
+  assert.equal(
+    find('[aria-label="选择剧单"]')?.value ?? find(".tv-select select")?.value,
+    "rs",
+  );
+  click("我的收藏");
+  await waitFor(t, () => assert.equal(find(search)?.value, "绝命毒师 第五季"));
+  assert.equal(page.scrolls.at(-1)?.[0]?.top, 655);
+  click("返回片单");
+  await waitFor(t, () =>
+    assert.match(find(".tv-actions a")?.href ?? "", /6952149/),
+  );
+  await go("花样年华", "BFI 导演 #9");
+  await waitFor(t, () =>
+    assert.match(
+      find(".rail .current")?.getAttribute("aria-label") ?? "",
+      /花样年华/,
+    ),
+  );
+  assert.equal(
+    state.get("afterimage.v1.catalogueSource"),
+    JSON.stringify("bfi-2022-directors"),
+  );
+  await go("无间道", "CC 套装 #1159");
+  await waitFor(t, () =>
+    assert.equal(find("dialog h2")?.textContent, "无间道"),
+  );
+  assert.equal(
+    state.get("afterimage.v1.catalogueSource"),
+    JSON.stringify("criterion"),
+  );
+  assert.equal(state.get(personal), saved);
+  assert.deepEqual(page.navigation, []);
+});
+
+test("我的收藏 offers local type corrections without changing Douban, ratings, filters or the original sync", async (t) => {
+  const data = {
+    local: [],
+    wishes: [],
+    bindings: {},
+    account: "cinefan",
+    synced: [
+      { id: "99900001", title: "榜外之作", date: "2025-02-03", myRating: 3 },
+    ],
+  };
+  const state = new Map([
+    [personal, JSON.stringify(data)],
+    ["afterimage.v1.catalogueSource", JSON.stringify("series")],
+  ]);
+  const { find, click, page, saved } = await tvTab(t, state);
+  click("我的收藏");
+  await waitFor(t, () => assert.ok(find(".archive-card")));
+  click("待识别");
+  find(".archive-card").click();
+  await waitFor(t, () => assert.ok(find("dialog")));
+  const mark = find('dialog [aria-label="设为电影"]');
+  assert.ok(mark);
+  mark.click();
+  await waitFor(t, () =>
+    assert.equal(saved().subjectTypes?.["99900001"], "film"),
+  );
+  assert.ok(
+    find("dialog"),
+    "stay on the detail even if the current filter no longer matches",
+  );
+  find('dialog [aria-label="关闭"]').click();
+  await waitFor(t, () => assert.ok(!find(".archive-card")));
+  click("电影");
+  await waitFor(t, () => assert.ok(find(".archive-card")));
+  find(".archive-card").click();
+  await waitFor(t, () => assert.ok(find('dialog [aria-label="恢复自动识别"]')));
+  find('dialog [aria-label="恢复自动识别"]').click();
+  await waitFor(t, () => assert.ok(!saved().subjectTypes?.["99900001"]));
+  assert.deepEqual(saved().synced, data.synced);
+  assert.deepEqual(page.requests, []);
+});
+
+test("我的收藏 pages through a large collection; search and controls still cover the full archive", async (t) => {
+  const data = {
+    local: [],
+    wishes: [],
+    bindings: {},
+    synced: [],
+    syncedWishes: Array.from({ length: 211 }, (_, i) => ({
+      id: String(90070001 + i),
+      title: "待看作品 " + (i + 1),
+      date: "2026-01-03",
+    })),
+  };
+  const state = new Map([
+    [personal, JSON.stringify(data)],
+    ["afterimage.v1.catalogueSource", JSON.stringify("series")],
+  ]);
+  const { find, click, type, page } = await tvTab(t, state);
+  click("我的收藏");
+  await waitFor(t, () => assert.ok(find(".archive-card")));
+  const cards = () =>
+    [...page.document.querySelectorAll(".archive-card strong")].map(
+      (s) => s.textContent,
+    );
+  assert.ok(cards().length < 100);
+  const all = new Set(cards());
+  while (
+    find('[aria-label="下一页收藏"]') &&
+    !find('[aria-label="下一页收藏"]').disabled
+  ) {
+    const before = cards()[0];
+    find('[aria-label="下一页收藏"]').click();
+    await waitFor(t, () => assert.notEqual(cards()[0], before));
+    for (const name of cards()) all.add(name);
+    assert.ok(all.size <= 211);
+  }
+  assert.equal(all.size, 211);
+  type('[aria-label="搜索我的收藏"]', "90070001");
+  await waitFor(t, () => assert.deepEqual(cards(), ["待看作品 1"]));
+  click("清除筛选");
+  await waitFor(t, () => assert.ok(cards().length > 1));
+  type('[aria-label="搜索我的收藏"]', "90070211");
+  await waitFor(t, () => assert.deepEqual(cards(), ["待看作品 211"]));
+  click("看过");
+  await waitFor(t, () => assert.equal(cards().length, 0));
+  click("想看");
+  await waitFor(t, () => assert.equal(cards().length, 1));
+  assert.ok(find('[aria-label="记录年份"]'));
+  assert.ok(find('[aria-label="记录月份"]'));
+  assert.ok(find('[aria-label="收藏排序"]'));
+  assert.deepEqual(page.requests, []);
+});
+
+test("我的收藏 year strip has unique yearly counts, filters without losing rewatches and restores all years", async (t) => {
+  const data = {
+    local: [],
+    wishes: [],
+    bindings: {},
+    synced: [
+      {
+        id: "85000005",
+        title: "小城",
+        date: "2017-03-08",
+        rewatches: [{ date: "2026-01-05" }, { date: "2026-01-09" }],
+      },
+    ],
+    syncedWishes: [{ id: "85000006", title: "明天", date: "2026-03-09" }],
+  };
+  const state = new Map([
+    [personal, JSON.stringify(data)],
+    ["afterimage.v1.catalogueSource", JSON.stringify("series")],
+  ]);
+  const { click, find, page } = await tvTab(t, state);
+  click("我的收藏");
+  await waitFor(t, () => assert.ok(find(".archive-card")));
+  const old = find('button[aria-label="2017 年 · 1 条"]');
+  assert.ok(old);
+  assert.ok(find('button[aria-label="2026 年 · 2 条"]'));
+  old.click();
+  await waitFor(t, () =>
+    assert.equal(page.document.querySelectorAll(".archive-card").length, 1),
+  );
+  assert.match(find(".archive-card").textContent, /2017\.03\.08/);
+  old.click();
+  await waitFor(t, () =>
+    assert.equal(page.document.querySelectorAll(".archive-card").length, 2),
+  );
+  assert.ok(find('[aria-label="我的收藏"] [role="status"]'));
+  click("想看");
+  await waitFor(t, () =>
+    assert.ok(find('button[aria-label="2026 年 · 1 条"]')),
+  );
+  assert.ok(find('button[aria-label="2017 年 · 0 条"]'));
+  assert.equal(find('button[aria-label="2017 年 · 0 条"]').disabled, true);
+  click("全部状态");
+  await waitFor(t, () =>
+    assert.equal(find('button[aria-label="2017 年 · 1 条"]')?.disabled, false),
+  );
+});
+
+test("我的收藏 uses safe artwork for unlisted titles, shows progress and counts distinct records", async (t) => {
+  const data = {
+    local: [],
+    wishes: [],
+    bindings: {},
+    synced: [
+      {
+        id: "80000005",
+        title: "此时此地",
+        date: "2026-01-15",
+        poster: "9/23232422",
+      },
+      {
+        id: "80000006",
+        title: "未收录作品",
+        date: "2026-01-14",
+        poster: "https://example.invalid/not-a-poster",
+      },
+    ],
+    seriesProgress: {
+      "tv1396:2": { episode: 3, updated: new Date(2025, 2, 1).getTime() },
+    },
+    syncedWishes: [{ id: "1291557", title: "花样年华", date: "2024-01-02" }],
+  };
+  const state = new Map([
+    [personal, JSON.stringify(data)],
+    ["afterimage.v1.catalogueSource", JSON.stringify("series")],
+  ]);
+  const { click, find, page } = await tvTab(t, state);
+  click("我的收藏");
+  await waitFor(t, () => assert.ok(find(".archive-card")));
+  const posters = [...page.document.querySelectorAll(".archive-card")];
+  await waitFor(t, () =>
+    assert.match(
+      posters[0].querySelector("img")?.getAttribute("src") ?? "",
+      /^https:\/\/img9\.doubanio\.com\/view\/photo\/s_ratio_poster\/public\/p23232422\.webp$/,
+    ),
+  );
+  posters[0]
+    .querySelector("img")
+    .dispatchEvent(new page.document.defaultView.Event("error"));
+  await waitFor(t, () =>
+    assert.match(
+      posters[0].querySelector("img")?.src ?? "",
+      /s_ratio_poster\/public\/p23232422\.jpg$/,
+    ),
+  );
+  assert.ok(!posters[1].querySelector("img"));
+  assert.match(posters[2].textContent, /在追.*第 3 集/);
+  assert.ok(posters[3].querySelector("img"));
+  assert.equal(
+    find(".archive-grid").innerHTML.includes("example.invalid"),
+    false,
+  );
+  assert.match(
+    find(".archive-summary").textContent,
+    /4 条.*看过 2.*想看 1.*在追 1/s,
+  );
+  assert.match(find(".archive-summary").textContent, /豆瓣.*3 条/s);
+  assert.deepEqual(page.requests, []);
+});
+
+test("我的收藏 offers a neutral combined sync summary and keeps an existing collection during preview", async (t) => {
+  const data = {
+    local: [],
+    wishes: [],
+    bindings: {},
+    account: "cinefan",
+    synced: [
+      { id: "90091119", title: "城南", date: "2024-05-06" },
+      { id: "2373195", title: "绝命毒师 第一季", date: "2023-04-02" },
+    ],
+    syncedWishes: [{ id: "90091120", title: "城北", date: "" }],
+  };
+  const state = new Map([
+    [personal, JSON.stringify(data)],
+    ["afterimage.v1.catalogueSource", JSON.stringify("series")],
+  ]);
+  const { click, find, page } = await tvTab(t, state);
+  click("我的收藏");
+  await waitFor(t, () => assert.ok(find(".archive-card")));
+  const sync = find('header [aria-label="同步豆瓣"]');
+  assert.ok(sync);
+  sync.click();
+  await waitFor(t, () => assert.ok(find("dialog .sync-overview")));
+  assert.match(
+    find("dialog .sync-overview").textContent,
+    /看过.*2 条.*想看.*1 条/s,
+  );
+  assert.match(find("dialog").textContent, /未入榜/);
+  assert.doesNotMatch(find("dialog").textContent, /剧集书架|SPINE|CRITERION/);
+  assert.deepEqual(lists(page), []);
+  assert.equal(state.get(personal), JSON.stringify(data));
+});
+
+test("我的收藏 first visit keeps an empty library helpful, then confirms the full Douban snapshot in place", async (t) => {
+  const state = new Map([
+    [
+      personal,
+      JSON.stringify({ local: [], wishes: [], synced: [], bindings: {} }),
+    ],
+    ["afterimage.v1.catalogueSource", JSON.stringify("series")],
+  ]);
+  const { click, find, page } = await tvTab(t, state);
+  click("我的收藏");
+  await waitFor(t, () => assert.ok(find(".archive")));
+  assert.match(find(".archive").textContent, /还没有收藏/);
+  find('header [aria-label="同步豆瓣"]').click();
+  await waitFor(t, () => assert.ok(find("dialog .sync-box .outline")));
+  find("dialog .sync-box .outline").click();
+  await waitFor(t, () => assert.ok(find("dialog .notice .primary")));
+  assert.match(
+    find("dialog .notice").textContent,
+    /「看过」1 条.*「想看」1 条.*未入榜/,
+  );
+  assert.deepEqual(JSON.parse(state.get(personal)).synced, []);
+  find("dialog .notice .primary").click();
+  await waitFor(t, () =>
+    assert.equal(page.document.querySelectorAll(".archive-card").length, 2),
+  );
+  assert.match(find(".archive-summary").textContent, /豆瓣同步 2 条/);
+  assert.deepEqual(lists(page), [
+    "/people/cinefan/collect",
+    "/people/cinefan/wish",
+  ]);
+});
+
+test("我的收藏 shows exact sync changes and keeps a local diary and source snapshot until confirmation", async (t) => {
+  const data = {
+    account: "cinefan",
+    local: [
+      { key: "memory", spine: 147, date: "2019-01-01", note: "那年夏天" },
+    ],
+    wishes: [2],
+    bindings: {},
+    synced: [{ id: "1291557", title: "花样年华", date: "2026-01-01" }],
+  };
+  const state = new Map([
+    [personal, JSON.stringify(data)],
+    ["afterimage.v1.catalogueSource", JSON.stringify("series")],
+  ]);
+  const { click, find, saved } = await tvTab(t, state);
+  click("我的收藏");
+  await waitFor(t, () => assert.ok(find(".archive")));
+  find('header [aria-label="同步豆瓣"]').click();
+  await waitFor(t, () => assert.ok(find("dialog .sync-box .outline")));
+  find("dialog .sync-box .outline").click();
+  await waitFor(t, () => assert.ok(find("dialog .notice .primary")));
+  const preview = find("dialog .notice").textContent;
+  assert.match(preview, /看过新增 0 条、减少 0 条.*想看新增 1 条、减少 0 条/);
+  assert.match(preview, /1 条与本机想看编号一致/);
+  assert.deepEqual(saved(), data);
+  find("dialog .notice .primary").click();
+  await waitFor(t, () => assert.equal(saved().syncedWishes?.length, 1));
+  assert.deepEqual(saved().local, data.local);
+});
+
+test("我的收藏 explains unmatched local wishes before import, preserves their source after confirmation", async (t) => {
+  const data = {
+    account: "cinefan",
+    local: [],
+    wishes: [147],
+    bindings: {},
+    synced: [],
+    syncedWishes: [
+      { id: "89000011", title: "已从豆瓣移出", date: "2022-05-02" },
+    ],
+  };
+  const state = new Map([
+    [personal, JSON.stringify(data)],
+    ["afterimage.v1.catalogueSource", JSON.stringify("series")],
+  ]);
+  const { click, find, saved, page } = await tvTab(t, state, (path) =>
+    signedIn(path)
+      .replace("1291557", "89111019")
+      .replace("花样年华", "另一部作品"),
+  );
+  click("我的收藏");
+  await waitFor(t, () => assert.ok(find(".archive")));
+  find('header [aria-label="同步豆瓣"]').click();
+  await waitFor(t, () => assert.ok(find("dialog .sync-box .outline")));
+  find("dialog .sync-box .outline").click();
+  await waitFor(t, () => assert.ok(find("dialog .notice .primary")));
+  const list = find("dialog .notice details");
+  assert.ok(list, "确认导入前可展开核对具体编号");
+  assert.match(list.textContent, /新增想看.*七武士.*1295399/s);
+  assert.match(list.textContent, /移出想看.*已从豆瓣移出.*89000011/s);
+  assert.match(list.textContent, /保留本机想看.*花样年华.*1291557/s);
+  assert.deepEqual(saved(), data);
+  find("dialog .notice .primary").click();
+  await waitFor(t, () => assert.equal(saved().syncedWishes[0].id, "1295399"));
+  assert.deepEqual(saved().wishes, [147]);
+  assert.match(
+    find(".archive-summary").textContent,
+    /豆瓣同步 2 条.*仅本机 1 条/s,
+  );
+  const local = [...page.document.querySelectorAll(".archive-card")].find((r) =>
+    r.textContent.includes("花样年华"),
+  );
+  assert.match(local.textContent, /仅本机/);
+  local.click();
+  await waitFor(t, () =>
+    assert.match(find(".archive-detail")?.textContent ?? "", /仅本机/),
+  );
+  assert.ok(page.requests.every(([, method]) => method === "GET"));
+});
+
+test("SERIES 首次打开从 BBC 原榜第一名开始，直接切换 WGA 后显示对应原榜与第一名", async (t) => {
+  const { find, click, page, values } = await tvTab(t);
+  const before = values.get(personal);
+  assert.equal(find(".tv-feature h1").textContent, "The Wire");
+  assert.equal(find(".tv-card strong").textContent, "火线");
+  assert.equal(find(".tv-card b").textContent, "#1");
+  assert.match(find(".tv-info a").href, /bbc\.com\/culture/);
+  assert.match(find(".tv-info a").textContent, /BBC Culture.*21 世纪.*2021/);
+  click("WGA 101");
+  await waitFor(t, () =>
+    assert.equal(find(".tv-card strong")?.textContent, "黑道家族"),
+  );
+  assert.equal(find(".tv-badges [aria-pressed=true]").textContent, "WGA #1");
+  assert.match(find(".tv-info a").href, /wga\.org/);
+  assert.equal(values.get(personal), before);
+  assert.deepEqual(page.navigation, []);
+});
+
+test("SERIES 榜内检索保留并列名次，筛选不改整榜已看分母，单集只对照对应季", async (t) => {
+  const { find, click, page, type } = await tvTab(
+    t,
+    new Map([
+      ["afterimage.v1.catalogueSource", JSON.stringify("series")],
+      [
+        personal,
+        JSON.stringify({
+          local: [],
+          wishes: [],
+          bindings: {},
+          syncedWishes: [],
+          synced: [
+            { id: "2373195", title: "绝命毒师 第一季", date: "2022-08-11" },
+          ],
+        }),
+      ],
+    ]),
+  );
+  const status = () => find(".tv-info [role=status]").textContent;
+  assert.match(status(), /看过 1 \/ 100/);
+  find('[aria-label="在目录搜索"]').click();
+  await waitFor(t, () => assert.ok(find(".tv-find input")));
+  type(".tv-find input", "#36");
+  await waitFor(t, () =>
+    assert.equal(page.document.querySelectorAll(".tv-card").length, 2),
+  );
+  assert.deepEqual(
+    Array.from(
+      page.document.querySelectorAll(".tv-card b"),
+      (b) => b.textContent,
+    ),
+    ["#36", "#36"],
+  );
+  assert.match(status(), /看过 1 \/ 100.*筛出 2 项/);
+  click("滚石单集");
+  await waitFor(t, () => assert.match(status(), /对应季看过 0 \/ 100/));
+  assert.match(find(".tv-season-title").textContent, /S05E14/);
+  assert.equal(find(".tv-find input"), null);
+});
+
+test("SERIES 奖项按届次定位：百想可单独看获奖剧且仍能选进度，转到学院赏不带入筛选", async (t) => {
+  const { find, click, page, type } = await tvTab(t);
+  click("百想艺术大赏");
+  await waitFor(t, () =>
+    assert.match(find(".tv-card b")?.textContent ?? "", /第 62 届.*获奖/),
+  );
+  assert.match(find(".tv-card small").textContent, /2026/);
+  assert.match(find(".tv-info a").textContent, /最佳电视剧.*2005–2026/);
+  assert.match(find(".tv-tab-result")?.textContent ?? "", /只看获奖/);
+  click("只看获奖");
+  await waitFor(t, () =>
+    assert.equal(page.document.querySelectorAll(".tv-card").length, 22),
+  );
+  assert.ok(find('[aria-label="观看进度"]'));
+  assert.doesNotMatch(find(".tv-grid").textContent, /提名/);
+  assert.match(
+    find(".tv-info [role=status]").textContent,
+    /0 \/ 111.*筛出 22 项/,
+  );
+  find('[aria-label="在目录搜索"]').click();
+  await waitFor(t, () => assert.ok(find(".tv-find input")));
+  type(".tv-find input", "2021");
+  await waitFor(t, () =>
+    assert.equal(page.document.querySelectorAll(".tv-card").length, 1),
+  );
+  assert.match(find(".tv-card b").textContent, /第 57 届/);
+  click("日剧学院赏");
+  await waitFor(t, () =>
+    assert.match(find(".tv-card b")?.textContent ?? "", /第 129 届/),
+  );
+  assert.match(find(".tv-info [role=status]").textContent, /0 \/ 129/);
+  assert.ok(!find(".tv-tab-result"));
+  assert.ok(!find('[aria-label="制片地区"]'));
+  assert.equal(page.document.querySelectorAll(".tv-card").length, 24);
+});
+
+test("SERIES 顶栏跨榜找剧，退出回到原榜原剧，跨榜不产生总排名", async (t) => {
+  const { find, click, type, page } = await tvTab(t);
+  click("WGA 101");
+  await waitFor(t, () =>
+    assert.equal(find(".tv-card strong")?.textContent, "黑道家族"),
+  );
+  find('[aria-label="下一部剧"]').click();
+  await waitFor(t, () =>
+    assert.equal(find(".tv-feature h1")?.textContent, "Seinfeld"),
+  );
+  find('[aria-label="搜索剧集"]').click();
+  await waitFor(t, () => assert.ok(find(".tv-find input")));
+  type(".tv-find input", "龙樱");
+  await waitFor(t, () =>
+    assert.equal(find(".tv-feature h1")?.textContent, "龙樱"),
+  );
+  assert.match(find(".tv-info").textContent, /跨榜搜索.*1 部/);
+  assert.equal(find(".tv-card b").textContent, "日剧");
+  assert.equal(find(".tv-lists [aria-pressed=true]"), null);
+  find('[aria-label="关闭搜索"]').click();
+  await waitFor(t, () =>
+    assert.equal(find(".tv-feature h1")?.textContent, "Seinfeld"),
+  );
+  assert.equal(find(".tv-lists [aria-pressed=true]").textContent, "WGA 101");
+  assert.deepEqual(page.requests, []);
+});
+
+test("SERIES 记住上次的真实榜单，临时搜索和损坏的本机偏好不变成综合榜", async (t) => {
+  const { click, find, values } = await tvTab(t);
+  click("日剧学院赏");
+  await waitFor(t, () =>
+    assert.equal(find(".tv-feature h1")?.textContent, "直到T恤干透"),
+  );
+  find('[aria-label="搜索剧集"]').click();
+  await waitFor(t, () => assert.ok(find(".tv-find input")));
+  const second = await tvTab(t, values);
+  assert.equal(second.find(".tv-feature h1").textContent, "直到T恤干透");
+  assert.equal(
+    second.find(".tv-lists [aria-pressed=true]").textContent,
+    "日剧学院赏",
+  );
+  values.set("afterimage.v1.seriesList", JSON.stringify("constructor"));
+  const reopened = await tvTab(t, values);
+  assert.equal(reopened.find(".tv-feature h1").textContent, "The Wire");
+});
+
+test("SERIES 在同剧两届之间切换，奖项跟随选定季，追剧历程回到相应获奖届次", async (t) => {
+  const { find, click, type } = await tvTab(
+    t,
+    new Map([
+      ["afterimage.v1.catalogueSource", JSON.stringify("series")],
+      [
+        personal,
+        JSON.stringify({
+          local: [],
+          wishes: [],
+          bindings: {},
+          syncedWishes: [],
+          synced: [
+            { id: "4061061", title: "紧急救命 第二季", date: "2020-12-01" },
+          ],
+        }),
+      ],
+    ]),
+  );
+  click("日剧学院赏");
+  await waitFor(t, () =>
+    assert.equal(
+      find(".tv-lists [aria-pressed=true]")?.textContent,
+      "日剧学院赏",
+    ),
+  );
+  find('[aria-label="在目录搜索"]').click();
+  await waitFor(t, () => assert.ok(find(".tv-find input")));
+  type(".tv-find input", "紧急救命");
+  await waitFor(t, () =>
+    assert.match(find(".tv-season-title")?.textContent ?? "", /S03/),
+  );
+  assert.match(
+    find(".tv-info [role=status]").textContent,
+    /看过 1 \/ 129.*筛出 2 项/,
+  );
+  click("学院赏 第 64 届 获奖 S02");
+  await waitFor(t, () =>
+    assert.match(find(".tv-actions a")?.href ?? "", /4061061/),
+  );
+  assert.match(find(".tv-card[aria-pressed=true] b").textContent, /第 64 届/);
+  click("追剧历程");
+  await waitFor(t, () => assert.ok(find(".tv-entry")));
+  find(".tv-entry").click();
+  await waitFor(t, () =>
+    assert.match(find(".tv-actions a")?.href ?? "", /4061061/),
+  );
+  assert.match(
+    find(".tv-badges [aria-pressed=true]")?.textContent ?? "",
+    /第 64 届/,
+  );
+});
+
+test("SERIES 未入选的季从追剧历程打开时不冒用另一季的奖项，跨榜结果只统计命中剧", async (t) => {
+  const { find, click, page, type } = await tvTab(
+    t,
+    new Map([
+      ["afterimage.v1.catalogueSource", JSON.stringify("series")],
+      [
+        personal,
+        JSON.stringify({
+          local: [],
+          wishes: [],
+          bindings: {},
+          syncedWishes: [],
+          synced: [
+            { id: "1915312", title: "龙樱 第一季", date: "2025-08-08" },
+            { id: "2373195", title: "绝命毒师 第一季", date: "2024-09-25" },
+          ],
+        }),
+      ],
+    ]),
+  );
+  click("追剧历程");
+  await waitFor(t, () => assert.ok(find(".tv-entry")));
+  find(".tv-entry").click();
+  await waitFor(t, () =>
+    assert.match(find(".tv-actions a")?.href ?? "", /1915312/),
+  );
+  assert.equal(find(".tv-badges [aria-pressed=true]"), null);
+  assert.match(find(".tv-info").textContent, /本季未入榜/);
+  assert.equal(page.document.querySelectorAll(".tv-card").length, 1);
+  click("BBC 百佳");
+  await waitFor(t, () =>
+    assert.equal(
+      find(".tv-lists [aria-pressed=true]")?.textContent,
+      "BBC 百佳",
+    ),
+  );
+  assert.equal(find(".tv-feature h1")?.textContent, "The Wire");
+  find('[aria-label="搜索剧集"]').click();
+  await waitFor(t, () => assert.ok(find(".tv-find input")));
+  type(".tv-find input", "龙樱");
+  await waitFor(t, () =>
+    assert.match(find(".tv-info").textContent, /跨榜搜索.*1 部.*看过 1 部/),
+  );
+});
+
+test("SERIES 当前入选来源排在前面，切季不把榜单限定的季说成当前季", async (t) => {
+  const { find, click } = await tvTab(t);
+  assert.equal(find(".tv-badges button").textContent, "BBC #1");
+  click("滚石 #12 S03E11");
+  await waitFor(t, () =>
+    assert.match(find(".tv-season-title")?.textContent ?? "", /S03E11/),
+  );
+  assert.equal(find(".tv-badges button").textContent, "滚石 #12 S03E11");
+  find(".tv-volumes button").click();
+  await waitFor(t, () =>
+    assert.match(find(".tv-season-title")?.textContent ?? "", /^S01/),
+  );
+  assert.equal(find(".tv-badges [aria-pressed=true]"), null);
+  assert.match(find(".tv-meta").textContent, /入选.*S03E11/);
+  click("滚石 #12 S03E11");
+  await waitFor(t, () =>
+    assert.equal(
+      find(".tv-badges [aria-pressed=true]")?.textContent,
+      "滚石 #12 S03E11",
+    ),
+  );
+});
+
+test("SERIES 并列名次明确可查，位置计数不会冒充原榜名次", async (t) => {
+  const { find, page, type } = await tvTab(t);
+  find('[aria-label="在目录搜索"]').click();
+  await waitFor(t, () => assert.ok(find(".tv-find input")));
+  type(".tv-find input", "#36");
+  await waitFor(t, () =>
+    assert.equal(page.document.querySelectorAll(".tv-card").length, 2),
+  );
+  for (const b of page.document.querySelectorAll(".tv-card b"))
+    assert.match(b.title, /并列第 36 名/);
+  assert.match(find(".tv-badges [aria-pressed=true]").title, /并列第 36 名/);
+  assert.match(find(".tv-skip").textContent, /浏览.*1.*2/);
+});
+
+test("SERIES 不把待核对队列当作榜单，核对入口返回之前的榜和位置", async (t) => {
+  const { find, click } = await tvTab(
+    t,
+    new Map([
+      ["afterimage.v1.catalogueSource", JSON.stringify("series")],
+      [
+        personal,
+        JSON.stringify({
+          local: [],
+          wishes: [],
+          bindings: {},
+          syncedWishes: [],
+          synced: [
+            {
+              id: "98765433",
+              title: "绝命毒师 第三季",
+              year: 2010,
+              date: "2022-01-07",
+            },
+          ],
+        }),
+      ],
+    ]),
+  );
+  find('[aria-label="下一部剧"]').click();
+  await waitFor(t, () =>
+    assert.equal(find(".tv-feature h1")?.textContent, "Mad Men"),
+  );
+  find(".tv-review-queue").click();
+  await waitFor(t, () =>
+    assert.equal(find(".tv-feature h1")?.textContent, "Breaking Bad"),
+  );
+  assert.match(find(".tv-info").textContent, /跨榜核对/);
+  find(".tv-review-queue").click();
+  await waitFor(t, () =>
+    assert.equal(find(".tv-feature h1")?.textContent, "Mad Men"),
+  );
+  assert.equal(find(".tv-lists [aria-pressed=true]").textContent, "BBC 百佳");
+});
+
+test("SERIES IMDb 快照列出留存顺序和实时原榜两个出处，切到独立榜后不会冒用来源", async (t) => {
+  const { find, click } = await tvTab(t);
+  click("IMDb 250");
+  await waitFor(t, () =>
+    assert.match(find(".tv-info a")?.href ?? "", /imdb\.com\/chart\/toptv/),
+  );
+  assert.match(find(".tv-info").textContent, /非实时快照/);
+  assert.match(
+    find(".tv-info a[href*=github]")?.href ?? "",
+    /fallback-tv\.json/,
+  );
+  click("DFTV 500");
+  await waitFor(t, () =>
+    assert.match(find(".tv-info a")?.href ?? "", /damnfinetv\.org/),
+  );
+  assert.match(find(".tv-info").textContent, /独立榜单/);
+  assert.ok(!find(".tv-info a[href*=github]"));
+});
+
+test("SERIES 榜内搜不到可带着原词跨榜查找，退出不会留在空列表", async (t) => {
+  const { find, click, type } = await tvTab(t);
+  find('[aria-label="在目录搜索"]').click();
+  await waitFor(t, () => assert.ok(find(".tv-find input")));
+  type(".tv-find input", "龙樱");
+  await waitFor(t, () => assert.ok(find(".tv-blank")));
+  assert.ok(find(".tv-blank").textContent.includes("跨榜搜索"));
+  click("跨榜搜索");
+  await waitFor(t, () =>
+    assert.equal(find(".tv-feature h1")?.textContent, "龙樱"),
+  );
+  assert.equal(find(".tv-find input").value, "龙樱");
+  find('[aria-label="关闭搜索"]').click();
+  await waitFor(t, () =>
+    assert.equal(find(".tv-feature h1")?.textContent, "The Wire"),
+  );
+  assert.equal(find(".tv-find input"), null);
+});
+
+test("SERIES 地区选项只列本榜实际收录地区，同一入口可找到英、美、日、韩", async (t) => {
+  const { find, page, click } = await tvTab(t);
+  const regions = () =>
+    Array.from(
+      page.document.querySelectorAll('[aria-label="制片地区"] option'),
+      (option) => option.textContent,
+    );
+  assert.deepEqual(regions().slice(0, 3), ["全部地区", "英剧", "美剧"]);
+  assert.ok(regions().includes("丹麦"));
+  assert.ok(!regions().includes("韩剧"));
+  click("IMDb 250");
+  await waitFor(t, () =>
+    assert.deepEqual(regions().slice(0, 5), [
+      "全部地区",
+      "英剧",
+      "美剧",
+      "日剧",
+      "韩剧",
+    ]),
+  );
+  assert.ok(regions().includes("印度"));
+  click("WGA 101");
+  await waitFor(t, () =>
+    assert.deepEqual(regions(), ["全部地区", "英剧", "美剧"]),
+  );
+  assert.ok(find(".tv-grid"));
+});
+
+test("SERIES 同剧跨榜保留正在看的季，只有限定其他季时才跳转", async (t) => {
+  const { find, click } = await tvTab(t);
+  find(".tv-volumes button:nth-child(5)").click();
+  await waitFor(t, () =>
+    assert.match(find(".tv-season-title")?.textContent ?? "", /^S05/),
+  );
+  const fifth = find(".tv-actions a").href;
+  click("WGA #9");
+  await waitFor(t, () =>
+    assert.equal(find(".tv-lists [aria-pressed=true]")?.textContent, "WGA 101"),
+  );
+  assert.equal(find(".tv-actions a").href, fifth);
+  click("滚石 #12 S03E11");
+  await waitFor(t, () =>
+    assert.match(find(".tv-season-title")?.textContent ?? "", /S03E11/),
+  );
+  const third = find(".tv-actions a").href;
+  assert.notEqual(third, fifth);
+  click("BBC #1");
+  await waitFor(t, () =>
+    assert.equal(
+      find(".tv-lists [aria-pressed=true]")?.textContent,
+      "BBC 百佳",
+    ),
+  );
+  assert.equal(find(".tv-actions a").href, third);
+});
+
+test("SERIES 全部收录与七个原榜并列，切换后按剧展示、记住选择，不更改收藏", async (t) => {
+  const { click, find, page, values } = await tvTab(t);
+  const before = values.get(personal);
+  const selected = () => find(".tv-lists [aria-pressed=true]")?.textContent;
+  assert.equal(selected(), "BBC 百佳");
+  click("全部收录");
+  await waitFor(t, () => assert.equal(selected(), "全部收录"));
+  assert.equal(find('[aria-label="选择剧单"]').value, "all");
+  assert.equal(
+    find('[aria-label="排列顺序"] option:checked').textContent,
+    "混合浏览",
+  );
+  assert.match(find(".tv-info").textContent, /7 份榜单.*同剧只计一次/);
+  assert.match(find(".tv-info [role=status]").textContent, /看过 0 \/ 890 部/);
+  assert.equal(find(".tv-info a"), null);
+  assert.equal(find(".tv-card b").textContent, "美剧 · 5 榜");
+  assert.equal(find(".tv-badges [aria-pressed=true]"), null);
+  assert.match(find(".tv-badges").textContent, /BBC #1/);
+  assert.equal(page.document.querySelectorAll(".tv-card").length, 24);
+  const reopened = await tvTab(t, values);
+  assert.equal(
+    reopened.find(".tv-lists [aria-pressed=true]").textContent,
+    "全部收录",
+  );
+  assert.equal(values.get(personal), before);
+  assert.deepEqual(page.navigation, []);
+});
+
+test("SERIES 在全部收录搜索不丢入口，按剧统计多榜多季，关闭搜索回到原剧", async (t) => {
+  const state = new Map([
+    ["afterimage.v1.catalogueSource", JSON.stringify("series")],
+    [
+      personal,
+      JSON.stringify({
+        local: [],
+        wishes: [],
+        bindings: {},
+        syncedWishes: [],
+        synced: [
+          { id: "2373195", title: "绝命毒师 第一季", date: "2023-06-08" },
+          { id: "3586996", title: "绝命毒师 第二季", date: "2023-07-08" },
+        ],
+      }),
+    ],
+  ]);
+  const { find, type, page } = await tvTab(t, state, undefined, "all");
+  find('[aria-label="下一部剧"]').click();
+  await waitFor(t, () =>
+    assert.equal(
+      find(".tv-card[aria-pressed=true] strong")?.textContent,
+      "黑道家族",
+    ),
+  );
+  find('[aria-label="搜索剧集"]').click();
+  await waitFor(t, () => assert.ok(find(".tv-find input")));
+  type(".tv-find input", "绝命毒师");
+  await waitFor(t, () =>
+    assert.equal(find(".tv-card strong")?.textContent, "绝命毒师"),
+  );
+  assert.equal(find(".tv-lists [aria-pressed=true]")?.textContent, "全部收录");
+  assert.equal(page.document.querySelectorAll(".tv-card").length, 1);
+  assert.equal(page.document.querySelectorAll(".tv-badges button").length, 5);
+  assert.match(
+    find(".tv-info [role=status]").textContent,
+    /看过 1 \/ 890 部.*筛出 1 部/,
+  );
+  assert.match(find(".tv-pin").textContent, /2\/5/);
+  find('[aria-label="关闭搜索"]').click();
+  await waitFor(t, () =>
+    assert.equal(
+      find(".tv-card[aria-pressed=true] strong")?.textContent,
+      "黑道家族",
+    ),
+  );
+  assert.equal(find(".tv-find input"), null);
+});
+
+test("SERIES 从混合书架翻页选季并跳进原榜，返回全部收录时还在原页原季", async (t) => {
+  const { click, find, page } = await tvTab(t, undefined, undefined, "all");
+  const label = () => find(".tv-lists [aria-pressed=true]")?.textContent;
+  find('[aria-label="下一页"]').click();
+  await waitFor(t, () =>
+    assert.match(find(".tv-page span")?.textContent ?? "", /25/),
+  );
+  const cards = page.document.querySelectorAll(".tv-card");
+  const target = Array.from(cards).find((card) =>
+    /[2-9] 季/.test(card.querySelector("small").textContent),
+  );
+  assert.ok(target);
+  target.click();
+  await waitFor(t, () =>
+    assert.equal(target.getAttribute("aria-pressed"), "true"),
+  );
+  find(".tv-volumes button:nth-child(2)").click();
+  await waitFor(t, () =>
+    assert.match(find(".tv-season-title").textContent, /S02/),
+  );
+  const original = find(".tv-actions a").href;
+  find(".tv-badges button").click();
+  await waitFor(t, () => assert.notEqual(label(), "全部收录"));
+  click("全部收录");
+  await waitFor(t, () => assert.equal(label(), "全部收录"));
+  assert.match(find(".tv-page span").textContent, /25/);
+  assert.equal(find(".tv-actions a").href, original);
+  assert.match(find(".tv-season-title").textContent, /S02/);
+});
+
+test("SERIES 混合书架显示多榜数量并可选多榜优先，原榜仍只标原名次", async (t) => {
+  const { find, page, click } = await tvTab(t, undefined, undefined, "all");
+  const sort = find('[aria-label="排列顺序"]');
+  assert.equal(sort.querySelector("[value=sources]")?.textContent, "多榜优先");
+  const badges = () =>
+    Array.from(
+      page.document.querySelectorAll(".tv-card b"),
+      (el) => el.textContent,
+    );
+  assert.deepEqual(badges().slice(0, 3), [
+    "美剧 · 5 榜",
+    "美剧 · 4 榜",
+    "日剧",
+  ]);
+  sort.querySelector("[value=sources]").selected = true;
+  sort.dispatchEvent(
+    new page.document.defaultView.Event("change", { bubbles: true }),
+  );
+  await waitFor(t, () =>
+    assert.ok(
+      badges()
+        .slice(0, 6)
+        .every((text) => text.endsWith("5 榜")),
+    ),
+  );
+  assert.match(find(".tv-info [role=status]").textContent, /890 部/);
+  click("BBC 百佳");
+  await waitFor(t, () => assert.equal(badges()[0], "#1"));
+  assert.equal(find('[aria-label="排列顺序"] option[value=sources]'), null);
+});
+
+test("SERIES 日剧在豆瓣 WebP 不可用时仍尝试同一张 JPG，混合书架和详情不退回纯文字", async (t) => {
+  const { page, find } = await tvTab(t, undefined, undefined, "all");
+  const first = ".tv-card:nth-child(3)";
+  assert.equal(find(first + " strong").textContent, "直到T恤干透");
+  find(first).click();
+  await waitFor(t, () =>
+    assert.equal(find(".tv-feature h1")?.textContent, "直到T恤干透"),
+  );
+  for (const selector of [first + " .tv-cover img", ".tv-back .tv-cover img"]) {
+    const get = () => find(selector);
+    await waitFor(t, () => assert.ok(get()?.src));
+    const seen = [];
+    while (get() && seen.length < 8) {
+      const src = get().src;
+      seen.push(src);
+      if (src.endsWith("/p2933773245.jpg")) break;
+      get().dispatchEvent(new page.document.defaultView.Event("error"));
+      await waitFor(t, () => assert.notEqual(get()?.src, src));
+    }
+    assert.ok(seen.some((url) => url.endsWith("/p2933773245.webp")));
+    assert.ok(
+      seen.some((url) => url.endsWith("/p2933773245.jpg")),
+      JSON.stringify(seen),
+    );
+    assert.equal(new Set(seen).size, seen.length);
+  }
+  assert.deepEqual(page.navigation, []);
+});
+
+test("SERIES 混合书架优先用日剧的竖海报，横图只在选中后用于顶部", async (t) => {
+  const { page, find } = await tvTab(t, undefined, undefined, "all");
+  const card = Array.from(page.document.querySelectorAll(".tv-card")).find(
+    (el) => el.querySelector("strong").textContent === "银河的一票",
+  );
+  assert.ok(card);
+  const poster = () => card.querySelector(".tv-cover img");
+  await waitFor(t, () => assert.ok(poster()?.src));
+  const path = "t/p/w342/goU5BxUsRn2w4lui9iw8DVOYaQJ.jpg";
+  assert.equal(poster().src, "https://image.tmdb.org/" + path);
+  card.click();
+  await waitFor(t, () =>
+    assert.equal(
+      find(".tv-back > img")?.src,
+      "https://image.tmdb.org/t/p/w1280/xmYs8FLpfiPMaffQYKKfMz0HyU.jpg",
+    ),
+  );
+  poster().dispatchEvent(new page.document.defaultView.Event("error"));
+  await waitFor(t, () =>
+    assert.equal(poster()?.src, "https://media.themoviedb.org/" + path),
+  );
+  assert.deepEqual(page.navigation, []);
+});

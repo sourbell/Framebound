@@ -313,6 +313,30 @@ function restoreRewatches(item, film, records, edits) {
   }
 }
 
+// A subject can lose its shelf binding without losing its private note.
+// Use the same remote rewatch keys as the ranked diary, but no shelf ID.
+export function subjectDiary(local) {
+  const attached = new Map(
+    local.filter((e) => e.source === "豆瓣").map((e) => [e.id, e]),
+  );
+  const edits = new Map(
+    local.filter((e) => e.source === "豆瓣短评").map((e) => [e.key, e]),
+  );
+  return (item) => {
+    const entries = [
+      {
+        key: "db" + item.id,
+        id: item.id,
+        source: "豆瓣",
+        date: firstDate(item),
+        note: (attached.get(item.id) ?? item.firstNote)?.note,
+      },
+    ];
+    restoreRewatches(item, {}, entries, edits);
+    return entries.sort(recentFirst);
+  };
+}
+
 export function library(data, index) {
   // Notes on an imported viewing follow its subject when a manual binding is corrected.
   // They are not extra viewings, even when the same collection is imported again.
