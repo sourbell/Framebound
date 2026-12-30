@@ -374,7 +374,7 @@ function PickEpisode({
   );
 }
 
-function Journal({ history, go, openData, edit, view, updateView }) {
+function Journal({ history, go, openData, edit, view, updateView, cloud }) {
   const { limit, filter } = view;
   const rows = useMemo(
     () => filterHistory(history, { ...filter, year: filter.year?.slice(1) }),
@@ -483,7 +483,15 @@ function Journal({ history, go, openData, edit, view, updateView }) {
                       .join(" · ")}
                 </small>
               </span>
-              <small>{repeat ? "重看" : row.local ? "本机" : "豆瓣"}</small>
+              <small>
+                {repeat
+                  ? "重看"
+                  : row.local
+                    ? cloud
+                      ? "帧藏"
+                      : "本机"
+                    : "豆瓣"}
+              </small>
               <ArrowRight />
             </button>
             <button
@@ -517,6 +525,7 @@ function Journal({ history, go, openData, edit, view, updateView }) {
 }
 
 export function SeriesShelf({
+  family,
   brand,
   change,
   data,
@@ -866,26 +875,33 @@ export function SeriesShelf({
             <MoonStars size={22} />
             <span>今晚看一集</span>
           </button>
-          <button
-            aria-label="同步豆瓣"
-            aria-haspopup="dialog"
-            onClick={openData}
-          >
-            <ArrowsClockwise size={22} />
-            <span>同步豆瓣</span>
-          </button>
-          <a
-            href="https://movie.douban.com/"
-            {...external}
-            aria-label="返回豆瓣"
-          >
-            <span>返回豆瓣</span>
-            <ArrowUpRight size={17} />
-          </a>
+          {family ? (
+            family.trigger(openData)
+          ) : (
+            <>
+              <button
+                aria-label="同步豆瓣"
+                aria-haspopup="dialog"
+                onClick={openData}
+              >
+                <ArrowsClockwise size={22} />
+                <span>同步豆瓣</span>
+              </button>
+              <a
+                href="https://movie.douban.com/"
+                {...external}
+                aria-label="返回豆瓣"
+              >
+                <span>返回豆瓣</span>
+                <ArrowUpRight size={17} />
+              </a>
+            </>
+          )}
         </div>
       </header>
       {tab === "journal" ? (
         <Journal
+          cloud={family?.cloud}
           history={library.history}
           view={journal}
           updateView={setJournal}
@@ -904,6 +920,7 @@ export function SeriesShelf({
         <>
           {row && (
             <SeriesDetail
+              cloud={family?.cloud}
               row={row}
               state={state}
               season={season}
@@ -1227,7 +1244,9 @@ export function SeriesShelf({
                 </h2>
                 <p>
                   {filter.status === "review" && !library.suggestions
-                    ? "手动关联保存在本机。"
+                    ? family?.cloud
+                      ? "手动关联已存入你的片库。"
+                      : "手动关联保存在本机。"
                     : plan && !filteredPlan
                       ? "同步豆瓣，或在书架里补记看过的季。"
                       : "试试清除筛选，或搜索原名。"}
@@ -1279,6 +1298,7 @@ export function SeriesShelf({
       )}
       {editing && (
         <SeasonDiary
+          cloud={family?.cloud}
           edit={editing}
           data={data}
           api={reviewApi}
@@ -1288,6 +1308,7 @@ export function SeriesShelf({
       )}
       {matching && (
         <SeasonMatch
+          cloud={family?.cloud}
           {...matching}
           save={(next, original) => {
             if (!save(next, original)) return false;
@@ -1299,6 +1320,7 @@ export function SeriesShelf({
       )}
       {tracking && (
         <EpisodeProgress
+          cloud={family?.cloud}
           {...tracking}
           save={save}
           close={() => setTracking(null)}

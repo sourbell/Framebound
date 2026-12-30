@@ -69,7 +69,7 @@ const returnFilm = key("reconnectFilm");
 const icons = { weight: "light", size: 20 };
 const reduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function Wordmark() {
+export function Wordmark() {
   // The userscript embeds the same PNG as a data URL in its favicon.
   const icon =
     document.querySelector('link[rel="icon"]')?.href ?? "/art/icon.png";
@@ -93,7 +93,7 @@ function storage(k, fallback) {
   }
 }
 
-export function App() {
+export function App({ family }) {
   const [catalog, setCatalog] = useState(null);
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -125,12 +125,12 @@ export function App() {
     );
   return (
     <IconContext.Provider value={icons}>
-      <Collection catalog={catalog} />
+      <Collection catalog={catalog} family={family} />
     </IconContext.Provider>
   );
 }
 
-function Collection({ catalog }) {
+function Collection({ catalog, family }) {
   const ccIndex = useMemo(() => indexCatalog(catalog), [catalog]);
   const directors = useMemo(() => directorIndex(ccIndex), [ccIndex]);
   const [launch] = useState(() => {
@@ -248,8 +248,8 @@ function Collection({ catalog }) {
   );
   const calendar = useAnniversaries(allLibrary.records);
   const [journey, setJourney] = useState(false);
-  const [inArchive, setInArchive] = useState(false);
-  const archiveView = useRef({});
+  const [inArchive, setInArchive] = useState(!!family?.startInArchive);
+  const archiveView = useRef(family?.initialView ?? {});
   const previousShelf = useRef({});
   const [search, setSearch] = useState(false);
   const [browsing, setBrowsing] = useState(false);
@@ -288,9 +288,13 @@ function Collection({ catalog }) {
     wished &&
     data.wishes.includes(wishKey) &&
     !data.syncedWishes?.some((row) => row.id === subjectId);
-  const unavailable = !subjectId
-    ? "未关联唯一豆瓣条目，仅保存在帧藏。"
-    : "请先在「我的数据」确认导入，绑定豆瓣账号。";
+  const unavailable = family
+    ? family.cloud
+      ? "同步到你的帧藏账号，不会写回豆瓣。"
+      : "家庭版仅保存在这个浏览器，不会写回豆瓣。"
+    : !subjectId
+      ? "未关联唯一豆瓣条目，仅保存在帧藏。"
+      : "请先在「我的数据」确认导入，绑定豆瓣账号。";
   useEffect(
     () => () => {
       clearTimeout(alertTimer.current);
@@ -365,13 +369,14 @@ function Collection({ catalog }) {
     return true;
   }
   // Make the setting and confirmed writes visible to other open archive tabs.
+  const watchPersonal = canMark || !!family;
   useEffect(() => {
-    if (!canMark) return;
+    if (!watchPersonal) return;
     return onChange(key("personal"), () => {
       setData(storage("personal", blank));
       setMarkStatus((status) => (status?.busy ? status : null));
     });
-  }, [canMark]);
+  }, [watchPersonal]);
   const dismissSearch = useCallback(() => setSearch(false), []);
   const select = useCallback(
     (n) => {
@@ -504,7 +509,9 @@ function Collection({ catalog }) {
       entry,
       roomFilm: panel?.roomFilm,
       original:
-        canMark && ["record", "note", "wish"].includes(view) ? data : undefined,
+        watchPersonal && ["record", "note", "wish"].includes(view)
+          ? data
+          : undefined,
       pollFilm:
         panel?.pollFilm ??
         (poll
@@ -843,6 +850,7 @@ function Collection({ catalog }) {
       >
         {inArchive ? (
           <MyCollection
+            family={family}
             data={data}
             index={directors.index}
             films={allLibrary}
@@ -856,6 +864,7 @@ function Collection({ catalog }) {
           />
         ) : series ? (
           <SeriesShelf
+            family={family}
             brand={<Wordmark />}
             reviewApi={
               installed && personal && bridge?.readReview && bridge?.writeReview
@@ -953,14 +962,18 @@ function Collection({ catalog }) {
                   <MoonStars size={23} />
                   <span>今晚看什么</span>
                 </button>
-                <a
-                  href="https://movie.douban.com/"
-                  {...external}
-                  aria-label="返回豆瓣"
-                >
-                  <span>返回豆瓣</span>
-                  <ArrowUpRight size={17} />
-                </a>
+                {family ? (
+                  family.trigger(() => open("data"))
+                ) : (
+                  <a
+                    href="https://movie.douban.com/"
+                    {...external}
+                    aria-label="返回豆瓣"
+                  >
+                    <span>返回豆瓣</span>
+                    <ArrowUpRight size={17} />
+                  </a>
+                )}
               </div>
             </header>
             {journey ? (
@@ -1142,41 +1155,49 @@ function Collection({ catalog }) {
             ) : panel.view === "synopsis" ? (
               <FullSynopsis entry={panel.entry} />
             ) : panel.view === "data" ? (
-              <DataPanel
-                series={series && !inArchive}
-                archive={inArchive}
-                archiveIndex={directors.index}
-                bridge={bridge}
-                firstSync={firstSync}
-                syncControl={
-                  !series &&
-                  !inArchive &&
-                  canMark && (
-                    <MarkToggle
-                      checked={syncEnabled}
-                      onChange={(markDouban) => commit({ ...data, markDouban })}
-                      hint="默认用于新增、取消想看和记录初看。新标记仅自己可见，不补传历史。"
-                    />
-                  )
-                }
-                profile={profile}
-                data={personal ? data : storage("personal", blank)}
-                catalog={index.films ?? catalog}
-                index={index}
-                collection={collection}
-                commit={(d, original) => {
-                  if (installed && original) {
-                    const latest = settings.getItem(key("personal"));
-                    if (
-                      (latest ?? JSON.stringify(blank())) !==
-                      JSON.stringify(original)
+              family ? (
+                family.panel
+              ) : (
+                <DataPanel
+                  series={series && !inArchive}
+                  archive={inArchive}
+                  archiveIndex={directors.index}
+                  bridge={bridge}
+                  firstSync={firstSync}
+                  syncControl={
+                    !series &&
+                    !inArchive &&
+                    canMark && (
+                      <MarkToggle
+                        checked={syncEnabled}
+                        onChange={(markDouban) =>
+                          commit({ ...data, markDouban })
+                        }
+                        hint="默认用于新增、取消想看和记录初看。新标记仅自己可见，不补传历史。"
+                      />
                     )
-                      throw Error("片库已在其他页面更新，请重新核对后再导入。");
                   }
-                  return changeProfile("personal", d);
-                }}
-                switchProfile={(mode) => changeProfile(mode)}
-              />
+                  profile={profile}
+                  data={personal ? data : storage("personal", blank)}
+                  catalog={index.films ?? catalog}
+                  index={index}
+                  collection={collection}
+                  commit={(d, original) => {
+                    if (installed && original) {
+                      const latest = settings.getItem(key("personal"));
+                      if (
+                        (latest ?? JSON.stringify(blank())) !==
+                        JSON.stringify(original)
+                      )
+                        throw Error(
+                          "片库已在其他页面更新，请重新核对后再导入。",
+                        );
+                    }
+                    return changeProfile("personal", d);
+                  }}
+                  switchProfile={(mode) => changeProfile(mode)}
+                />
+              )
             ) : panel.view === "wish" ? (
               <WishConfirm
                 film={panelFilm}
@@ -1230,6 +1251,7 @@ function Collection({ catalog }) {
                 review={
                   panelEntries.some((entry) => entry.date) &&
                   !panelFilm.program &&
+                  !family &&
                   (installed || !personal)
                     ? () => previewReview()
                     : undefined

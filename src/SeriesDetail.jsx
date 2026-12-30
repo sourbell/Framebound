@@ -36,7 +36,7 @@ const alternate = (show, kind) =>
   show.imdb &&
   "https://images.metahub.space/" + kind + "/medium/" + show.imdb + "/img";
 
-export function SeriesCover({ show, season, syncedPoster }) {
+export function SeriesCover({ show, season, syncedPoster, fill }) {
   const specific = season && show.ids.length > 1 && !show.whole;
   const path =
     syncedPoster || (season > 1 ? show.volumes?.[season]?.[1] : show.cover);
@@ -61,7 +61,7 @@ export function SeriesCover({ show, season, syncedPoster }) {
         {specific ? seasonName(show, season) : show.cn}
       </span>
       <Artwork
-        key={[show.id, season, path].join(":")}
+        key={[show.id, season, path, fill].join(":")}
         kind="cover"
         local={
           preferPoster
@@ -73,8 +73,8 @@ export function SeriesCover({ show, season, syncedPoster }) {
         src={specific ? tmdbSeason : general}
         fallback={
           specific
-            ? [seasonImage, cover, jpeg, general, backup]
-            : [cover, jpeg, backup]
+            ? [seasonImage, cover, jpeg, fill, general, backup]
+            : [cover, jpeg, fill, backup]
         }
       />
     </span>
@@ -226,6 +226,7 @@ function SeasonStrip({ show, state, season, select }) {
 }
 
 export function SeriesDetail({
+  cloud,
   row,
   state,
   season,
@@ -323,7 +324,10 @@ export function SeriesDetail({
                     " · " + selected.entries.length + " 次"}
                 </>
               ) : selected.episode ? (
-                <button onClick={track} title="调整本机进度">
+                <button
+                  onClick={track}
+                  title={cloud ? "调整追剧进度" : "调整本机进度"}
+                >
                   看到 {selected.episode}
                   {episodes ? " / " + episodes : ""} 集{" "}
                   <PencilSimpleLine size={15} />
@@ -357,7 +361,9 @@ export function SeriesDetail({
                 : "本季札记"
               : selected.episode
                 ? "看完补记"
-                : "本机补记"}
+                : cloud
+                  ? "补记看过"
+                  : "本机补记"}
           </button>
           <a href={subjectLink(show, season, selected.id)} {...external}>
             {linked ? "豆瓣条目" : "豆瓣搜索"} <ArrowUpRight size={16} />

@@ -2,6 +2,7 @@ import catalog from "../public/catalog.json";
 
 // Provided by the enclosing mount function, never published on Douban's window.
 export const bridge = frameboundClient;
+export const availableArtwork = Boolean;
 export const installed = true;
 export const loadCatalog = async () => catalog;
 export const settings = {

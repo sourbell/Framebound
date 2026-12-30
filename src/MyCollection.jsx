@@ -46,11 +46,16 @@ const memberships = {
 };
 const pageSize = 48;
 const number = (n) => n.toLocaleString("en-US");
-function Cover({ item }) {
+export function Cover({ item, custom, fill }) {
   const { title, poster, film, show, season } = item;
-  if (show)
+  if (show && !custom)
     return (
-      <SeriesCover show={show} season={season.n} syncedPoster={season.poster} />
+      <SeriesCover
+        show={show}
+        season={season.n}
+        syncedPoster={season.poster}
+        fill={fill}
+      />
     );
   const douban = doubanPoster(poster);
   const art = film && coverArt(film);
@@ -59,6 +64,7 @@ function Cover({ item }) {
       <span
         className="archive-paper"
         data-tone={Number(item.id?.slice(-2) ?? 0) % 5}
+        data-edition={Number(item.id?.slice(-3) ?? 0) % 4}
       >
         <span>{item.year ?? "FRAMEBOUND"}</span>
         <b>{title}</b>
@@ -66,16 +72,16 @@ function Cover({ item }) {
       </span>
       <Artwork
         kind="cover"
-        local={art?.local}
-        src={art?.cover ?? douban}
-        key={art?.cover ?? douban ?? "paper"}
-        fallback={[douban]}
+        local={custom ? undefined : art?.local}
+        src={custom ?? art?.cover ?? douban ?? fill}
+        key={[custom, art?.cover, douban, fill].join(":")}
+        fallback={[art?.cover, douban, fill]}
       />
     </span>
   );
 }
 
-function Summary({ rows, demo }) {
+function Summary({ rows, demo, cloud }) {
   const counts = { watched: 0, wish: 0, watching: 0 };
   let synced = 0;
   for (const row of rows) {
@@ -101,7 +107,9 @@ function Summary({ rows, demo }) {
           <>
             豆瓣同步 {number(synced)} 条
             {synced < rows.length &&
-              " · 仅本机 " + number(rows.length - synced) + " 条"}
+              (cloud ? " · 仅帧藏 " : " · 仅本机 ") +
+                number(rows.length - synced) +
+                " 条"}
           </>
         )}
       </small>
@@ -243,7 +251,7 @@ function Choices({ label, options, value, change }) {
   );
 }
 
-function ArchiveCard({ item, open }) {
+function ArchiveCard({ item, open, Print = Cover, cloud }) {
   const { kind, status, title, date, entries, myRating, listCount } = item;
   const detail =
     status === "watching"
@@ -258,11 +266,11 @@ function ArchiveCard({ item, open }) {
       onClick={() => open(item.key)}
     >
       <span className="archive-art">
-        <Cover item={item} />
+        <Print item={item} />
         <span className="archive-state" data-status={status}>
           {statuses[status]}
           {detail && " · " + detail}
-          {item.local && !detail && " · 仅本机"}
+          {item.local && !detail && (cloud ? " · 仅帧藏" : " · 仅本机")}
         </span>
         {myRating && (
           <span
@@ -289,21 +297,32 @@ function ArchiveCard({ item, open }) {
   );
 }
 
-function ArchiveDetail({ item, close, locate, saveType, override }) {
+function ArchiveDetail({
+  cloud,
+  item,
+  close,
+  locate,
+  saveType,
+  override,
+  note,
+  Print = Cover,
+  Picker,
+  onCover,
+}) {
   const { id, title, status, entries, kind, myRating } = item;
   const [failed, setFailed] = useState(false);
   return (
     <Panel title={title} close={close}>
       <article className="archive-detail">
         <div className="archive-profile">
-          <Cover item={item} />
+          <Print item={item} />
           <div>
             <div className="archive-meta">
               {[
                 kinds[kind],
                 item.year,
                 statuses[status],
-                item.local && "仅本机",
+                item.local && (cloud ? "仅帧藏" : "仅本机"),
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -326,6 +345,7 @@ function ArchiveDetail({ item, close, locate, saveType, override }) {
             )}
           </div>
         </div>
+        {Picker && <Picker item={item} onChange={onCover} />}
         {item.locations.length ? (
           <>
             <h3>
@@ -359,6 +379,7 @@ function ArchiveDetail({ item, close, locate, saveType, override }) {
                 <li key={e.key}>
                   <time>{stamp(e.date)}</time>
                   <span>{i === entries.length - 1 ? "初看" : "重看"}</span>
+                  {note && !item.film && !item.show && e.id && note(e)}
                   {e.note && <p>{e.note}</p>}
                   {e.otherNote && <p>电影页札记 · {e.otherNote}</p>}
                 </li>
@@ -377,9 +398,9 @@ function ArchiveDetail({ item, close, locate, saveType, override }) {
           <div
             className="archive-correction"
             role="group"
-            aria-label="本机分类"
+            aria-label={cloud ? "我的分类" : "本机分类"}
           >
-            <span>本机分类</span>
+            <span>{cloud ? "我的分类" : "本机分类"}</span>
             {["film", "series"].map((value) => (
               <button
                 key={value}
@@ -411,6 +432,7 @@ function ArchiveDetail({ item, close, locate, saveType, override }) {
 }
 
 export function MyCollection({
+  family,
   data,
   index,
   films,
@@ -427,6 +449,15 @@ export function MyCollection({
     [data, index, films],
   );
   const [filters, setFilters] = useState(view.current.filters ?? {});
+  const [expanded, setExpanded] = useState(false);
+  const [coverRevision, refreshCovers] = useState(0);
+  const extra = [
+    filters.membership,
+    filters.year,
+    filters.month,
+    filters.order,
+    filters.cover,
+  ].filter(Boolean).length;
   const [pageIndex, setPage] = useState(view.current.page ?? 0);
   const results = useRef();
   function update(filters) {
@@ -439,11 +470,23 @@ export function MyCollection({
   useLayoutEffect(() => {
     view.current.filters = filters;
     view.current.page = pageIndex;
-  }, [filters, view, pageIndex]);
+    family?.saveView?.(view.current);
+  }, [filters, view, pageIndex, family?.saveView]);
   const [opened, open] = useState(null);
   const current = opened && rows.find((item) => item.key === opened);
   const applied = useDeferredValue(filters);
-  const visible = useMemo(() => selectArchive(rows, applied), [rows, applied]);
+  const matchCover = family?.coverMatch;
+  const filteredRows = useMemo(
+    () =>
+      !matchCover || !applied.cover
+        ? rows
+        : rows.filter((r) => matchCover(r, applied.cover)),
+    [matchCover, rows, applied.cover, coverRevision],
+  );
+  const visible = useMemo(
+    () => selectArchive(filteredRows, applied),
+    [filteredRows, applied],
+  );
   const page = Math.max(
     0,
     Math.min(pageIndex, Math.ceil(visible.length / pageSize) - 1),
@@ -451,8 +494,21 @@ export function MyCollection({
   const fullYears = useMemo(() => archiveYears(rows), [rows]);
   const { kind, status, membership, query, month } = applied;
   const counts = useMemo(() => {
-    if (!kind && !status && !membership && !query && !month) return fullYears;
-    const subset = selectArchive(rows, { kind, status, membership, query });
+    if (
+      filteredRows === rows &&
+      !kind &&
+      !status &&
+      !membership &&
+      !query &&
+      !month
+    )
+      return fullYears;
+    const subset = selectArchive(filteredRows, {
+      kind,
+      status,
+      membership,
+      query,
+    });
     const byYear = new Map(
       archiveYears(subset, month).map((y) => [y.year, y.count]),
     );
@@ -460,7 +516,7 @@ export function MyCollection({
       year,
       count: byYear.get(year) ?? 0,
     }));
-  }, [rows, fullYears, kind, status, membership, query, month]);
+  }, [rows, filteredRows, fullYears, kind, status, membership, query, month]);
   const years = counts.map(({ year }) => [year, year + " 年"]).reverse();
   function turn(value) {
     setPage(value);
@@ -499,24 +555,35 @@ export function MyCollection({
         </div>
         <button className="archive-back" onClick={back}>
           <ArrowLeft size={18} />
-          返回片单
+          {family ? "浏览榜单" : "返回片单"}
         </button>
         <div className="tools">
-          <button aria-label="同步豆瓣" onClick={sync}>
-            <ArrowsClockwise size={21} />
-            {demo ? "我的数据" : "同步豆瓣"}
-          </button>
+          {family ? (
+            family.trigger(sync)
+          ) : (
+            <button aria-label="同步豆瓣" onClick={sync}>
+              <ArrowsClockwise size={21} />
+              {demo ? "我的数据" : "同步豆瓣"}
+            </button>
+          )}
         </div>
       </header>
-      <section className="archive" aria-label="我的收藏">
+      <section
+        className="archive"
+        aria-label="我的收藏"
+        data-more={family ? expanded : undefined}
+      >
+        {family?.notice(sync)}
         <div className="archive-top">
-          <Summary rows={rows} demo={demo} />
-          <YearStrip
-            years={counts}
-            scoped={counts !== fullYears}
-            selected={filters.year}
-            choose={choose("year")}
-          />
+          <Summary rows={rows} demo={demo} cloud={family?.cloud} />
+          {(!family || fullYears.length > 1) && (
+            <YearStrip
+              years={counts}
+              scoped={counts !== fullYears}
+              selected={filters.year}
+              choose={choose("year")}
+            />
+          )}
         </div>
         {!rows.length ? (
           <div className="archive-empty">
@@ -544,6 +611,18 @@ export function MyCollection({
                 options={statuses}
                 change={choose("status")}
               />
+              {family && (
+                <button
+                  type="button"
+                  className="family-filter"
+                  aria-expanded={expanded}
+                  aria-controls="archive-more"
+                  onClick={() => setExpanded(!expanded)}
+                >
+                  筛选{extra > 0 ? " · " + extra : ""}
+                  <CaretDown size={14} />
+                </button>
+              )}
               <label className="archive-search">
                 <MagnifyingGlass size={19} />
                 <input
@@ -556,7 +635,7 @@ export function MyCollection({
                 />
               </label>
             </div>
-            <div className="archive-filterbar secondary">
+            <div className="archive-filterbar secondary" id="archive-more">
               <Choices
                 label="榜单收录"
                 value={filters.membership}
@@ -564,6 +643,18 @@ export function MyCollection({
                 change={choose("membership")}
               />
               <div className="archive-menus">
+                {matchCover && (
+                  <Menu
+                    label="收藏封面"
+                    value={filters.cover}
+                    options={[
+                      ["", "全部封面"],
+                      ["missing", "待补封面"],
+                      ["chosen", "已自选"],
+                    ]}
+                    change={choose("cover")}
+                  />
+                )}
                 <Menu
                   label="记录年份"
                   value={filters.year}
@@ -607,7 +698,13 @@ export function MyCollection({
               {visible
                 .slice(page * pageSize, (page + 1) * pageSize)
                 .map((item) => (
-                  <ArchiveCard key={item.key} item={item} open={open} />
+                  <ArchiveCard
+                    cloud={family?.cloud}
+                    key={item.key}
+                    item={item}
+                    open={open}
+                    Print={family?.Print}
+                  />
                 ))}
             </div>
             {pages && <div className="archive-end">{pages}</div>}
@@ -615,7 +712,12 @@ export function MyCollection({
         )}
         {current && (
           <ArchiveDetail
+            cloud={family?.cloud}
             item={current}
+            Print={family?.Print}
+            Picker={family?.Picker}
+            onCover={() => refreshCovers((v) => v + 1)}
+            note={family?.note}
             locate={locate}
             close={() => open(null)}
             override={data.subjectTypes?.[current.id]}

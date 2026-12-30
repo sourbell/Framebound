@@ -1,0 +1,231 @@
+.poster-choice {
+  margin: 1em 0 1.3em;
+  border-block: 1px solid var(--line);
+}
+.poster-toggle,
+.poster-confirm,
+.poster-heading,
+.poster-credit,
+.poster-restore {
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+}
+.poster-toggle {
+  min-height: 48px;
+  width: 100%;
+  color: var(--archive-gold);
+  font-size: 0.95em;
+}
+.poster-toggle small {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.87em;
+}
+.poster-editor {
+  margin-bottom: 1.1em;
+}
+.poster-editor form {
+  display: grid;
+  grid-template-columns: auto minmax(60px, 1fr) 44px;
+  background: #ffffff08;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  align-items: stretch;
+}
+.poster-editor :is(input, select) {
+  border: none;
+  background: transparent;
+  min-height: 44px;
+  font: inherit;
+  color: inherit;
+  padding: 0 0.6em;
+  max-width: 100%;
+  min-width: 0;
+}
+.poster-editor select {
+  color-scheme: dark;
+  cursor: pointer;
+}
+.poster-editor form button {
+  display: grid;
+  place-items: center;
+  color: var(--archive-gold);
+}
+.poster-heading,
+.poster-alias {
+  margin: 0.55em 0;
+  font-size: 0.87em;
+}
+.poster-heading > span {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.poster-heading button,
+.poster-alias button,
+.poster-restore {
+  color: var(--archive-gold);
+  min-height: 40px;
+}
+.poster-heading select {
+  padding: 0;
+  max-width: 6em;
+}
+.poster-alias {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1em;
+}
+.poster-alias button {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  max-width: 100%;
+}
+.poster-hits,
+.poster-options {
+  max-height: min(42dvh, 330px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.poster-hits button {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1em;
+  width: 100%;
+  text-align: left;
+  border-top: 1px solid var(--line);
+  padding: 0.6em 4px;
+}
+.poster-hits img {
+  width: 100%;
+  aspect-ratio: 2/3;
+  object-fit: cover;
+  border-radius: 2px;
+}
+.poster-hits small,
+.poster-hits b {
+  display: block;
+  font-weight: 450;
+  line-height: 1.6;
+}
+.poster-hits small,
+.poster-credit,
+.poster-confirm span,
+.poster-editor p {
+  color: var(--muted);
+}
+.poster-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding: 4px;
+}
+.poster-options button {
+  aspect-ratio: 2/3;
+  position: relative;
+  border-radius: 2px;
+  background: #ffffff09;
+}
+.poster-options button[aria-pressed="true"] {
+  outline: 2px solid var(--archive-gold);
+  outline-offset: 2px;
+}
+.poster-options img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.poster-options i,
+.poster-options small {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  color: #201b15;
+  background: var(--archive-gold);
+  padding: 3px 6px;
+  border-radius: 2px;
+  font-size: 12px;
+  display: flex;
+}
+
+.poster-confirm {
+  justify-content: space-between;
+  margin: 1em 0;
+}
+.poster-confirm span {
+  font-size: 0.85em;
+}
+.poster-confirm .family-main {
+  min-width: 100px;
+  min-height: 42px;
+  padding: 0.5em 1em;
+}
+.poster-confirm button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.poster-credit {
+  margin-top: 1.4em;
+  gap: 1em;
+  font: 400 12px/1.45 var(--body);
+}
+.poster-credit a,
+.poster-credit img {
+  display: block;
+  flex: none;
+}
+.poster-credit img {
+  width: 68px;
+}
+.poster-restore {
+  font-size: 0.88em;
+}
+.poster-editor p {
+  font-size: 0.88em;
+  line-height: 1.55;
+  margin: 1.25em 0;
+}
+@media (max-width: 540px) {
+  .poster-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .poster-editor input {
+    font-size: 16px;
+  }
+  .poster-confirm .family-main {
+    width: auto;
+  }
+  .poster-confirm span {
+    max-width: 12em;
+  }
+}
+
+@media (max-width: 1010px) {
+  .archive-filterbar.secondary:has([aria-label="收藏封面"]) {
+    flex-wrap: wrap;
+  }
+  .archive-filterbar.secondary .archive-menus:has([aria-label="收藏封面"]) {
+    width: 100%;
+    justify-content: space-between;
+    margin-left: 0;
+    gap: 0.65em;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 400px) {
+  .archive-menus:has([aria-label="收藏封面"]) .archive-menu {
+    gap: 3px;
+    font-size: 13px;
+  }
+}

@@ -5,6 +5,7 @@ import { SeriesCover } from "./SeriesDetail.jsx";
 import { episodeInfo, saveEpisode, seasonName } from "./series.js";
 
 export function EpisodeProgress({
+  cloud,
   show,
   record,
   original,
@@ -55,7 +56,10 @@ export function EpisodeProgress({
           </div>
         </div>
         {clearing ? (
-          <p>清除本机的第 {record.episode} 集进度？不影响札记和豆瓣记录。</p>
+          <p>
+            清除{cloud ? "帧藏" : "本机"}的第 {record.episode}{" "}
+            集进度？不影响札记和豆瓣记录。
+          </p>
         ) : (
           <>
             <label htmlFor="tv-episode">已看完第几集？</label>
@@ -97,7 +101,7 @@ export function EpisodeProgress({
               {valid && (!total || n < total)
                 ? "下次从第 " + (n + 1) + " 集继续。"
                 : ""}
-              进度只存本机，不会自动标为看过。
+              {cloud ? "进度随账号同步" : "进度只存本机"}，不会自动标为看过。
             </small>
             <button type="button" className="tv-finish" onClick={finish}>
               已看完，补记日期 <ArrowRight size={17} />

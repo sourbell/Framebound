@@ -1,6 +1,7 @@
 // The userscript build supplies this interface from its private sandbox.
 // Defer storage access: browsers may reject access even before the first read.
 export const bridge = globalThis.window?.criterionBridge;
+export const availableArtwork = Boolean;
 export const installed = globalThis.location?.protocol === "chrome-extension:";
 export const loadCatalog = () => fetch("./catalog.json").then((r) => r.json());
 export const settings = {

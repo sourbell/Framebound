@@ -27,7 +27,8 @@ function initialDraft(show, record, repeat = false) {
   };
 }
 
-export function SeasonDiary({ edit, data, save, close, api }) {
+export function SeasonDiary({ edit, data, save, close, api, cloud }) {
+  const place = cloud ? "帧藏" : "本机";
   const { show, entryKey } = edit;
   const [snapshot, setSnapshot] = useState(edit.original);
   const [record, setRecord] = useState(edit.record);
@@ -83,8 +84,8 @@ export function SeasonDiary({ edit, data, save, close, api }) {
       reset(null);
       setMessage(
         removing
-          ? "已移除本机编辑，豆瓣原记录未改动。"
-          : "已保存到本机，未写入豆瓣。",
+          ? "已移除" + place + "编辑，豆瓣原记录未改动。"
+          : "已保存到" + place + "，未写入豆瓣。",
       );
     } catch (e) {
       setError(e.message);
@@ -163,7 +164,7 @@ export function SeasonDiary({ edit, data, save, close, api }) {
           ) : draft ? (
             <form onSubmit={submit}>
               {removing ? (
-                <p>移除这次本机记录？已同步的豆瓣原文不会删除。</p>
+                <p>移除这次{place}记录？已同步的豆瓣原文不会删除。</p>
               ) : (
                 <>
                   <label>
@@ -197,7 +198,7 @@ export function SeasonDiary({ edit, data, save, close, api }) {
                     {draft.repeat
                       ? "这次重看会单独保留。"
                       : record.synced
-                        ? "只调整本机显示，保留豆瓣原记录。"
+                        ? "只调整" + place + "显示，保留豆瓣原记录。"
                         : "保存后会计入已看。"}
                     不自动写入豆瓣。
                   </small>
@@ -214,14 +215,14 @@ export function SeasonDiary({ edit, data, save, close, api }) {
                       setRemoving(true);
                     }}
                   >
-                    移除本机札记
+                    移除{place}札记
                   </button>
                 )}
                 <button type="button" onClick={cancel}>
                   取消
                 </button>
                 <button className="primary" disabled={stale} type="submit">
-                  {removing ? "确认移除" : "保存到本机"}
+                  {removing ? "确认移除" : "保存到" + place}
                 </button>
               </div>
             </form>
@@ -247,7 +248,7 @@ export function SeasonDiary({ edit, data, save, close, api }) {
                   >
                     <span>
                       <time>{stamp(e.date)}</time>　{e.repeat ? "重看" : "初看"}{" "}
-                      · {e.local ? "本机" : "豆瓣"}
+                      · {e.local ? place : "豆瓣"}
                     </span>
                     <PencilSimpleLine size={18} />
                     <strong>{e.note || "补一句感想"}</strong>
@@ -270,7 +271,7 @@ export function SeasonDiary({ edit, data, save, close, api }) {
               </div>
               {show.legacy ? (
                 <small className="tv-review-hint">
-                  旧版分季补记留在本机，不会合并到豆瓣整剧条目。
+                  旧版分季补记留在{place}，不会合并到豆瓣整剧条目。
                 </small>
               ) : (
                 api &&

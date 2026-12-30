@@ -1,6 +1,7 @@
 import { mark, review } from "./douban-mark.js";
 import { addImprint } from "./imprint.js";
-import { parseJournal } from "./reviewText.js";
+import { parseListPage } from "./list-page.js";
+import { listReader } from "./read-lists.js";
 
 const origin = "https://movie.douban.com";
 
@@ -83,19 +84,7 @@ export function mountDouban(name, mount) {
 // Both targets share list validation, cancellation and write serialization.
 // Only the extension iframe needs a transport across execution contexts.
 export function createDoubanClient(rpc) {
-  function pause(signal) {
-    return new Promise((resolve, reject) => {
-      const abort = () => {
-        clearTimeout(timer);
-        reject(signal.reason);
-      };
-      const timer = setTimeout(() => {
-        signal?.removeEventListener("abort", abort);
-        resolve();
-      }, 1800);
-      signal?.addEventListener("abort", abort, { once: true });
-    });
-  }
+  const syncLists = listReader(rpc);
 
   let busy = false;
   async function exclusive(work) {
@@ -124,87 +113,6 @@ export function createDoubanClient(rpc) {
           )
         : submit();
     });
-  }
-
-  async function syncLists(slug, onProgress, signal, both) {
-    signal?.throwIfAborted();
-    const request = crypto.randomUUID();
-    const cancel = () => rpc("cancel", { request }).catch(() => {});
-    const ids = new Set();
-    async function readList(list) {
-      const films = [];
-      let start = 0,
-        page = 1;
-      let total, category, expected, firstIds;
-      // A distinct operation keeps older scripts from returning watched
-      // films when they do not yet support the wish list.
-      const operation = list === "wish" ? "wishPage" : "page";
-      for (;;) {
-        signal?.throwIfAborted();
-        const data = await rpc(operation, { request, slug, start, category });
-        signal?.throwIfAborted();
-        if (data.split && !category && !start) {
-          category = "movie";
-          expected = data.expected;
-          firstIds = data.films.map((r) => r.id);
-          await pause(signal);
-          continue;
-        }
-        for (const film of data.films) {
-          if (ids.has(film.id))
-            throw new Error("豆瓣记录在同步期间有变动，请稍后重新同步。");
-          ids.add(film.id);
-          films.push(film);
-        }
-        if (total && data.total && total !== data.total)
-          throw new Error("豆瓣分页发生变化，请稍后重新同步。");
-        total = data.total || total;
-        onProgress?.({
-          page,
-          total,
-          count: films.length,
-          ...(both && { list }),
-          ...(category && { category, expected }),
-        });
-        signal?.throwIfAborted();
-        if (data.next == null) {
-          if (total && page !== total)
-            throw new Error("豆瓣分页不完整，未替换本地记录。");
-          if (category === "movie") {
-            start = 0;
-            page = 1;
-            total = undefined;
-            category = "tv";
-            await pause(signal);
-            continue;
-          }
-          if (!category) return films;
-          const received = new Set(films.map((r) => r.id));
-          if (
-            expected !== films.length ||
-            firstIds.some((id) => !received.has(id))
-          )
-            throw new Error("豆瓣分类结果与全部条目不一致，未替换本地记录。");
-          return films.sort((a, b) => b.date.localeCompare(a.date));
-        }
-        start = data.next;
-        page++;
-        await pause(signal);
-      }
-    }
-    signal?.addEventListener("abort", cancel, { once: true });
-    try {
-      const watched = await readList("collect");
-      if (!both) return watched;
-      await pause(signal);
-      const wishes = await readList("wish");
-      return { watched, wishes };
-    } catch (error) {
-      signal?.throwIfAborted();
-      throw error;
-    } finally {
-      signal?.removeEventListener("abort", cancel);
-    }
   }
 
   return Object.freeze({
@@ -241,7 +149,6 @@ export function createDoubanHandler() {
     "豆瓣暂时限制了访问，已停止同步。请稍后再试，或先在豆瓣完成验证。";
   const slugFromPath = (path) =>
     /^\/people\/([a-zA-Z0-9_.-]+)\/?$/.exec(path)?.[1];
-  const clean = (node) => node?.textContent?.replace(/\s+/g, " ").trim() || "";
 
   function account(doc) {
     const links = doc.querySelectorAll(
@@ -401,70 +308,6 @@ export function createDoubanHandler() {
     return mineOwner(await read("/mine", signal));
   }
 
-  function parseFilm(item, invalid, list) {
-    const link = item.querySelector(".title a");
-    const subject = new URL(link?.getAttribute("href") || "", origin);
-    const id = /^\/subject\/([1-9]\d{0,13})\/?$/.exec(subject.pathname)?.[1];
-    const date = clean(item.querySelector(".date")).match(
-      /\b\d{4}-\d{2}-\d{2}\b/,
-    )?.[0];
-    const year = clean(item.querySelector(".intro")).match(
-      /\b(?:18|19|20)\d{2}\b/,
-    )?.[0];
-    const names = clean(link)
-      .split(/\s+\/\s+/)
-      .map((name) => name.trim())
-      .filter(Boolean);
-    const title = names.shift();
-    if (subject.origin !== origin || !id || !title) throw new Error(invalid);
-    // Some restricted titles retain an ID but have no date. Keep the row so
-    // pagination, the final count and subsequent manual matching stay intact.
-    const film = { id, title, date: date ?? "", aliases: names };
-    if (year) film.year = Number(year);
-    // The grid may omit the medium. Do not guess from the movie.douban.com
-    // domain (it also hosts TV), or fetch a subject page for every record.
-    const medium = item.getAttribute("data-type");
-    if (medium === "tv") film.medium = "series";
-    if (medium === "movie") film.medium = "film";
-    if (list === "collect") {
-      const stars = item.querySelector(
-        "span.rating1-t, span.rating2-t, span.rating3-t, span.rating4-t, span.rating5-t",
-      );
-      const rating = stars?.className.match(
-        /(?:^|\s)rating([1-5])-t(?:\s|$)/,
-      )?.[1];
-      if (rating) film.myRating = Number(rating);
-    }
-    // A collection page can carry a fresher season poster than the bundled
-    // index. Only retain a public image identifier, never arbitrary HTML,
-    // remote URLs, query strings or user avatars.
-    const poster = item.querySelector(".pic img");
-    for (const attr of ["data-original", "data-src", "src"]) {
-      const photo = poster
-        ?.getAttribute(attr)
-        ?.match(
-          /^https:\/\/img(\d{1,2})\.doubanio\.com\/view\/photo\/[sml]_ratio_poster\/public\/p(\d{5,14})\.(?:webp|jpg)(?:\?[^#]*)?$/,
-        );
-      if (photo) {
-        film.poster = photo[1] + "/" + photo[2];
-        break;
-      }
-    }
-    const comment = list === "collect" && item.querySelector(".comment");
-    if (comment) {
-      // Keep line boundaries, including on pages that render a newline as
-      // <br> followed by a literal newline. Decode entities only via the DOM.
-      for (const br of comment.querySelectorAll("br")) {
-        br.replaceWith(/^[\r\n]/.test(br.nextSibling?.nodeValue) ? "" : "\n");
-      }
-      const journal = parseJournal(comment.textContent);
-      if (journal === null) film.rewatchInvalid = true;
-      if (journal?.firstNote) film.firstNote = journal.firstNote;
-      if (journal?.rewatches.length) film.rewatches = journal.rewatches;
-    }
-    return film;
-  }
-
   async function collect(slug, start, signal, list, category) {
     const path = "/people/" + slug + "/" + list;
     const invalid =
@@ -484,73 +327,7 @@ export function createDoubanHandler() {
     if (active && active !== slug) throw new Error(sessionError);
     if (doc.querySelector('#db-global-nav a[href*="/login"]'))
       throw new Error(sessionError);
-    const grid =
-      doc.querySelector(".grid-view") || doc.querySelector("#content .article");
-    const films = Array.from(grid?.querySelectorAll(".item") || [], (item) =>
-      parseFilm(item, invalid, list),
-    );
-    const count = clean(doc.querySelector("h1")).match(
-      /[（(]\s*([\d,]+)\s*[)）]\s*$/,
-    );
-    const expected = count ? Number(count[1].replaceAll(",", "")) : undefined;
-    const types = Array.from(doc.querySelectorAll(".tabs-more")).find((group) =>
-      clean(group.querySelector(".gray")).startsWith("影片类型"),
-    );
-    const selected = clean(types?.querySelector(".lnk-tab-more"));
-    const split =
-      !category &&
-      !start &&
-      expected > 0 &&
-      selected === "全部" &&
-      ["movie", "tv"].every((id) =>
-        Array.from(types.querySelectorAll(".tabs-more-list a")).some((link) => {
-          const target = new URL(link.getAttribute("href"), url);
-          return (
-            target.origin === origin &&
-            target.pathname === path &&
-            target.searchParams.get("type") === id
-          );
-        }),
-      );
-    if (category) {
-      if (
-        selected !== (category === "movie" ? "电影" : "电视") ||
-        url.searchParams.get("type") !== category ||
-        expected == null
-      )
-        throw new Error("豆瓣影片类型未能核对，未替换本地记录。");
-      for (const film of films)
-        film.medium = category === "movie" ? "film" : "series";
-    }
-    if (!films.length && (start || expected !== 0)) {
-      throw new Error(invalid);
-    }
-    const total =
-      Number(
-        doc
-          .querySelector(".paginator .thispage")
-          ?.getAttribute("data-total-page"),
-      ) || undefined;
-    const link = doc.querySelector(".paginator .next a");
-    let next = null;
-    if (link) {
-      const nextURL = new URL(link.getAttribute("href"), url);
-      next = Number(nextURL.searchParams.get("start"));
-      if (
-        nextURL.origin !== origin ||
-        nextURL.pathname.replace(/\/$/, "") !== path ||
-        (category && nextURL.searchParams.get("type") !== category) ||
-        !Number.isSafeInteger(next) ||
-        next !== start + films.length
-      )
-        throw new Error(invalid);
-    }
-    // Do not replace a large local library with the first page if the site's
-    // pagination markup changes or its response is interrupted.
-    if (next == null && expected != null && start + films.length !== expected) {
-      throw new Error("豆瓣记录不完整，未替换本地记录。");
-    }
-    return { films, next, total, split, expected };
+    return parseListPage({ doc, url, path, list, start, category, invalid });
   }
 
   let activeRequest;

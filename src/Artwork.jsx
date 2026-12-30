@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { alternate, thumbnail } from "./artwork.js";
-import { bridge } from "./runtime.js";
+import { bridge, availableArtwork } from "./runtime.js";
 
 // Keep normal HTTP caching and stable URLs across page visits. Near the list,
 // only start requests for the next few rows, not an entire 50-film page.
@@ -12,7 +12,9 @@ export function Artwork({ src, kind, local, fallback = [] }) {
   const small = kind === "cover" ? thumbnail(src) : src;
   const candidates = [
     ...new Set(
-      [local, small, alternate(src, kind), ...fallback].filter(Boolean),
+      [local, small, alternate(src, kind), ...fallback].filter(
+        availableArtwork,
+      ),
     ),
   ];
   const url = candidates[attempt];

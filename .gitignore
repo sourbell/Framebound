@@ -1,5 +1,7 @@
 # Dependencies, generated bundles and local verification
 node_modules/
+.vercel/
+/supabase/.temp/
 dist/
 coverage/
 qa/

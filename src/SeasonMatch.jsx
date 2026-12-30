@@ -10,7 +10,8 @@ import {
   seasonRecord,
 } from "./series.js";
 
-export function SeasonMatch({ show, record, original, save, close }) {
+export function SeasonMatch({ show, record, original, save, close, cloud }) {
+  const place = cloud ? "帧藏" : "本机";
   const [query, setQuery] = useState("");
   const [selection, setSelection] = useState(null);
   const [error, setError] = useState("");
@@ -60,7 +61,7 @@ export function SeasonMatch({ show, record, original, save, close }) {
         <h2>{title}</h2>
         <p>
           当前：{id ? subject(id, current?.title) : "未关联"}
-          {custom && " · 本机调整"}
+          {custom && " · " + place + "调整"}
         </p>
         {selection ? (
           <>
@@ -70,7 +71,7 @@ export function SeasonMatch({ show, record, original, save, close }) {
                   ? "恢复目录默认关联"
                   : selection.nextId
                     ? "确认是这一季？"
-                    : "仅在本机解除关联？"}
+                    : "仅在" + place + "解除关联？"}
               </b>
               {selection.nextId ? (
                 subject(selection.nextId, selection.item?.title)
@@ -80,7 +81,7 @@ export function SeasonMatch({ show, record, original, save, close }) {
               {!!selection.nextId && (
                 <small>
                   {selection.item
-                    ? "会重新匹配本机已有的豆瓣记录。"
+                    ? "会重新匹配" + place + "已有的豆瓣记录。"
                     : "当前同步列表中没有此条目，关联不会自动标为看过。"}
                 </small>
               )}
@@ -93,7 +94,9 @@ export function SeasonMatch({ show, record, original, save, close }) {
                   </small>
                 )}
             </div>
-            <p>只调整帧藏的匹配，不修改豆瓣。原来的本机札记仍保留在这一季。</p>
+            <p>
+              只调整帧藏的匹配，不修改豆瓣。原来的{place}札记仍保留在这一季。
+            </p>
             <div className="footer">
               <button
                 onClick={() => {
