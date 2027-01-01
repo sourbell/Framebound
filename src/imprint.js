@@ -12,12 +12,13 @@ const copy = {
     inBox: " 套装内单片 ",
     tieName: "并列",
     setName: "CC 套装",
-    captions: ["Criterion", "BFI 影评人", "BFI 导演", "TSPDT"],
+    captions: ["Criterion", "BFI 影评人", "BFI 导演", "TSPDT", "Letterboxd"],
     titles: [
       "Criterion Collection",
       "BFI 2022 影评人榜",
       "BFI 2022 导演榜",
       "TSPDT 2026 千片榜",
+      "Letterboxd Top 500 · 2026 年末版",
     ],
   },
   "zh-TW": {
@@ -29,12 +30,13 @@ const copy = {
     inBox: " 套裝內單片 ",
     tieName: "並列",
     setName: "CC 套裝",
-    captions: ["Criterion", "BFI 影評人", "BFI 導演", "TSPDT"],
+    captions: ["Criterion", "BFI 影評人", "BFI 導演", "TSPDT", "Letterboxd"],
     titles: [
       "Criterion Collection",
       "BFI 2022 影評人榜",
       "BFI 2022 導演榜",
       "TSPDT 2026 千片榜",
+      "Letterboxd Top 500 · 2026 年末版",
     ],
   },
   en: {
@@ -46,12 +48,19 @@ const copy = {
     inBox: " box set ",
     tieName: "tied",
     setName: "CC box set",
-    captions: ["Criterion", "BFI Critics", "BFI Directors", "TSPDT"],
+    captions: [
+      "Criterion",
+      "BFI Critics",
+      "BFI Directors",
+      "TSPDT",
+      "Letterboxd",
+    ],
     titles: [
       "Criterion Collection",
       "BFI 2022 Critics’ poll",
       "BFI 2022 Directors’ poll",
       "TSPDT 2026 Top 1,000",
+      "Letterboxd Top 500 · Year-end 2026",
     ],
   },
 };
@@ -60,6 +69,7 @@ const channels = [
   "bfi-2022-critics",
   "bfi-2022-directors",
   "tspdt-1000",
+  "letterboxd-2026",
 ];
 
 function link(id, source) {
@@ -115,7 +125,7 @@ export function addImprint() {
     name.append(caption);
     if (i) {
       const year = document.createElement("small");
-      year.textContent = i === 3 ? "2026" : "2022";
+      year.textContent = i >= 3 ? "2026" : "2022";
       name.append(year);
     }
     const value = document.createElement("b");

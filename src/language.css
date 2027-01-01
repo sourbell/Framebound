@@ -100,7 +100,23 @@ header .tools .language-menu button:is(:hover, :focus-visible) {
   padding: 10px;
   background: var(--paper);
 }
-@media (max-width: 1540px) {
+/* Reserve a visible break between the last tab and the search icon, even
+   when the picker shows a long name and all four tabs are present. */
+@media (min-width: 1071px) and (max-width: 2110px) {
+  :root header:has(.archive-trigger) .tools {
+    gap: 1.08vw;
+  }
+  :root header nav:has(.archive-trigger) {
+    gap: 1.65vw;
+    margin-inline: 2vw 1.5vw;
+  }
+}
+@media (min-width: 1071px) and (max-width: 1450px) {
+  header:has(.archive-trigger) .tools a span {
+    display: none;
+  }
+}
+@media (max-width: 1660px) {
   :root[lang="en"] header .tools :is(.room-trigger, .anniversary-trigger) span {
     display: none;
   }

@@ -115,7 +115,8 @@
 }
 .poll-quick {
   margin-bottom: 14px;
-  gap: 1.5em;
+  gap: 4px 1.5em;
+  flex-wrap: wrap;
 }
 .poll-quick .poll-ties {
   margin-left: auto;

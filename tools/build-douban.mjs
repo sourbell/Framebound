@@ -9,11 +9,11 @@ const imprints = JSON.stringify(buildImprints(catalog));
 
 // MV3 content scripts must be classic scripts. Bundle the same ES modules
 // the userscript uses, keeping all form and account helpers in a closure.
-export async function bundleScript(entry) {
+export async function bundleScript(entry, index = imprints) {
   const [bundle] = await build({
     configFile: false,
     publicDir: false,
-    define: { __FRAMEBOUND_IMPRINTS__: JSON.stringify(imprints) },
+    define: { __FRAMEBOUND_IMPRINTS__: JSON.stringify(index) },
     logLevel: "silent",
     build: {
       write: false,

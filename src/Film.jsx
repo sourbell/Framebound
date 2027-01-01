@@ -129,6 +129,7 @@ export function Links({ film }) {
 
 // Hero keys this subtree by spine: a late load never replaces a newer title.
 function Heading({ film, directorLink }) {
+  const tr = useText();
   const logo = titleLogo(film);
   const [ready, setReady] = useState(false);
   // Set the language before the image arrives. A slow or missing logo
@@ -179,6 +180,7 @@ function Heading({ film, directorLink }) {
           {film.year && (
             <span>{film.poll?.yearLabel ?? film.poll?.year ?? film.year}</span>
           )}
+          {film.poll?.cut && <span>{tr(film.poll.cut)}</span>}
         </span>
       </div>
     </>
@@ -385,7 +387,9 @@ export function Atlas({
     total = catalog.length;
   const last = catalog.at(-1).poll?.rank ?? catalog.at(-1).spine;
   const finalRange = shelfGroup(catalog.at(-1));
-  const extended = ranked && finalRange >= 10;
+  // finalRange is zero-based. Ten 50-film groups already need two
+  // columns to fit above the shelf on a laptop.
+  const extended = ranked && finalRange >= 9;
   const hasTies = ranked && catalog.some((f) => f.poll.tied);
   useLayoutEffect(() => {
     const menu = rangeMenu.current;

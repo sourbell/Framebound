@@ -134,7 +134,7 @@ test("one subject, one card: retain both film and TV lists, only for the right s
   const find = (id) => cards.find((r) => r.id === String(id));
   assert.deepEqual(
     find(1291557).locations.map((a) => a.label),
-    ["CC #147", "BFI 影评人 #5", "BFI 导演 #9", "TSPDT #17"],
+    ["CC #147", "BFI 影评人 #5", "BFI 导演 #9", "TSPDT #17", "Letterboxd #92"],
   );
   assert.equal(find(26088510).kind, "series");
   assert.equal(find(26088510).season.n, 3);

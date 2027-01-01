@@ -45,24 +45,25 @@ const db = { ...blank(), synced: [row(love), row(vertigo), row(jetee)] };
 const directors = polls["bfi-2022-directors"];
 const directorsIndex = pollIndex(directors, cc);
 const thousand = pollIndex(polls["tspdt-1000"], cc);
+const yearEnd = pollIndex(polls["letterboxd-2026"], cc);
 
 test("帧藏印记 use exact Douban subjects, canonical boxes and published ties", () => {
   const imprints = buildImprints(catalog);
-  assert.deepEqual(imprints["1291557"], [147, 5, -9, 17]); // 花样年华
+  assert.deepEqual(imprints["1291557"], [147, 5, -9, 17, 92]); // 花样年华
   for (const id of ["1307914", "1307106", "1307694"])
-    assert.deepEqual(imprints[id], [-1159, 0, 0, 0]); // 无间道三部曲
-  assert.deepEqual(imprints["1306626"], [-387, -67, -35, 94]); // 堤
-  assert.deepEqual(imprints["1297294"], [0, 2, -6, 2]); // 迷魂记
-  assert.deepEqual(imprints["1292348"], [0, 0, 0, 1000]); // 洛城机密
+    assert.deepEqual(imprints[id], [-1159, 0, 0, 0, 0]); // 无间道三部曲
+  assert.deepEqual(imprints["1306626"], [-387, -67, -35, 94, 0]); // 堤
+  assert.deepEqual(imprints["1297294"], [0, 2, -6, 2, 316]); // 迷魂记
+  assert.deepEqual(imprints["1292348"], [0, 0, 0, 1000, 0]); // 洛城机密
   for (const id of ["1309215", "3012443", "1297424", "1299633"])
     assert.equal(imprints[id], undefined);
 
-  const lists = [cc, poll, directorsIndex, thousand];
+  const lists = [cc, poll, directorsIndex, thousand, yearEnd];
   const ids = new Set(lists.flatMap((index) => [...index.byId.keys()]));
   assert.equal(Object.keys(imprints).length, ids.size);
   for (const id of ids) {
     const row = imprints[id];
-    assert.ok(row?.length === 4 && row.every(Number.isInteger), id);
+    assert.ok(row?.length === lists.length && row.every(Number.isInteger), id);
     for (const [i, index] of lists.entries()) {
       const film = index.byId.get(id);
       if (!film) assert.equal(row[i], 0, id);
@@ -245,7 +246,7 @@ test("TSPDT shares the original diary keys, not ranking positions or instalments
   assert.equal(playerLinks(at(1000))[0].player, "EplayerX");
 });
 
-test("completion plans share a diary, not director totals or ranks, across all three polls", () => {
+test("completion plans share a diary, not director totals or ranks, across the four polls", () => {
   const happy = byTitle("Happy Together");
   const data = {
     ...blank(),
@@ -271,6 +272,7 @@ test("completion plans share a diary, not director totals or ranks, across all t
   assert.equal(group.remaining[0].film, happy);
   assert.deepEqual(plans(directorsIndex), []); // Only one Wong film, already seen.
   assert.deepEqual(plans(thousand), []); // 2/4 is not past halfway.
+  assert.deepEqual(plans(yearEnd), []);
   data.synced.push(row(happy));
   assert.deepEqual(plans(poll), []); // 3/3 is complete.
   const tspdtPlans = plans(thousand);
@@ -283,6 +285,13 @@ test("completion plans share a diary, not director totals or ranks, across all t
     [17, 161, 304, 435],
   );
   assert.equal(tspdt.remaining[0].film.poll.title, "Days of Being Wild");
+  const [letterboxd] = plans(yearEnd);
+  assert.equal(letterboxd.watched, 3);
+  assert.deepEqual(
+    letterboxd.items.map(({ film }) => film.poll.rank),
+    [92, 210, 319, 464],
+  );
+  assert.equal(letterboxd.remaining[0].film.poll.title, "Fallen Angels");
 });
 
 test("completion milestones count all tied titles, without repeating Top 50 as a shelf", () => {
@@ -361,6 +370,7 @@ test("film detail destinations resolve the same work from each shelf, even at a 
     "bfi-2022-critics": poll,
     "bfi-2022-directors": directorsIndex,
     "tspdt-1000": thousand,
+    "letterboxd-2026": yearEnd,
   };
   const lookup = Object.fromEntries(
     Object.entries(indexes).map(([source, index]) => [
@@ -374,6 +384,7 @@ test("film detail destinations resolve the same work from each shelf, even at a 
     ...films,
     ...directorsIndex.films,
     ...thousand.films,
+    ...yearEnd.films,
   ]) {
     const [criterion, ...ranked] = filmLocations(film);
     assert.equal(criterion.source, "criterion");
@@ -405,23 +416,37 @@ test("detail links distinguish missing editions, one-poll films, and siblings on
       ...ranked.map(({ row }) => row && (row.tied ? "=" : "") + row.rank),
     ];
   };
-  assert.deepEqual(positions(cc.byNumber.get(147)), [147, "5", "=9", "17"]);
-  assert.deepEqual(positions(vertigo), [undefined, "2", "=6", "2"]);
+  assert.deepEqual(positions(cc.byNumber.get(147)), [
+    147,
+    "5",
+    "=9",
+    "17",
+    "92",
+  ]);
+  assert.deepEqual(positions(vertigo), [undefined, "2", "=6", "2", "316"]);
   assert.deepEqual(positions(cc.byNumber.get(219)), [
     219,
     undefined,
     "=38",
     "75",
+    "448",
   ]);
   assert.deepEqual(positions(byTitle("Rear Window")), [
     undefined,
     "=38",
     undefined,
     "40",
+    "104",
   ]);
   assert.deepEqual(positions(cc.byNumber.get(387)), [387]);
-  assert.deepEqual(positions(jetee), [387, "=67", "=35", "94"]);
-  assert.deepEqual(positions(byTitle("Sans soleil")), [387, "59", "=72", "96"]);
+  assert.deepEqual(positions(jetee), [387, "=67", "=35", "94", undefined]);
+  assert.deepEqual(positions(byTitle("Sans soleil")), [
+    387,
+    "59",
+    "=72",
+    "96",
+    undefined,
+  ]);
 });
 
 test("intersections are symmetric and count single works, not editions or tied ranks", () => {
@@ -430,8 +455,9 @@ test("intersections are symmetric and count single works, not editions or tied r
     "bfi-2022-critics": poll,
     "bfi-2022-directors": directorsIndex,
     "tspdt-1000": thousand,
+    "letterboxd-2026": yearEnd,
   };
-  const [c, critics, directors, t] = Object.keys(indexes);
+  const [c, critics, directors, t, lb] = Object.keys(indexes);
   const browse = {};
   for (const [id, index] of Object.entries(indexes)) {
     const model = makeCatalogue(index.films ?? catalog, index);
@@ -447,6 +473,11 @@ test("intersections are symmetric and count single works, not editions or tied r
     [264, critics, t],
     [104, directors, t],
     [69, c, critics, directors, t],
+    [48, c, critics, directors, t, lb],
+    [194, c, lb],
+    [127, critics, lb],
+    [70, directors, lb],
+    [288, t, lb],
   ]) {
     let expected;
     for (const base of sources) {
@@ -459,6 +490,18 @@ test("intersections are symmetric and count single works, not editions or tied r
     }
   }
   assert.equal(browse[c]([]).length, catalog.length);
+  // The theatrical cut has its own playback ID, but shares the verified
+  // CC #229 viewing key with the longer cut. All other IDs match directly.
+  const overlapping = yearEnd.films.filter((f) =>
+    thousand.films.some((other) => other.poll.id === f.poll.id),
+  );
+  assert.equal(overlapping.length, 287);
+  assert.deepEqual(
+    browse[lb]([t])
+      .filter(({ film }) => !overlapping.includes(film))
+      .map(({ film }) => filmKey(film)),
+    [229],
+  );
   const pair = browse[c]([critics]);
   const ranks = pair.find(({ film }) => film.spine === 147).locations;
   assert.deepEqual(ranks, filmLocations(love));
@@ -472,7 +515,7 @@ test("intersections preserve box siblings, personal filters and the base poll's 
   const collection = library({ ...db, wishes: [filmKey(other)] }, cc);
   const find = (options) =>
     browseCatalogue(model, collection, {
-      intersection: Object.keys(polls),
+      intersection: ["bfi-2022-critics", "bfi-2022-directors", "tspdt-1000"],
       wishes: collection.wishes,
       ...options,
     }).map(({ film }) => filmKey(film));
@@ -497,7 +540,7 @@ test("intersections preserve box siblings, personal filters and the base poll's 
     seen.map(({ film }) => film),
     [love, vertigo],
   );
-  assert.equal(seen[1].locations.length, 3);
+  assert.equal(seen[1].locations.length, 4);
   assert.ok(seen[1].locations.every(({ source }) => source !== "criterion"));
 });
 

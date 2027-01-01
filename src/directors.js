@@ -181,6 +181,10 @@ export function directorIndex(ccIndex) {
       const key = filmKey(film);
       const cc = ccIndex.byNumber.get(key) ?? ccIndex.members.get(key);
       if (!cc && !external.has(key)) external.set(key, film);
+      // Confirmed alternate spellings are search terms for a single
+      // director, not additional co-directors or aliases of the film.
+      if (film.poll.directorAliases && credits(film.poll.director).length === 1)
+        link([film.poll.director, ...film.poll.directorAliases]);
       add(cc ?? external.get(key), film.poll.director);
     }
   }

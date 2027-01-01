@@ -167,7 +167,7 @@ export function Anniversary({ calendar, index, demo, choose, close, sync }) {
       <div className="anniversary-top">
         <CalendarDots size={23} />
         <h2>{tr("那年的今天")}</h2>
-        <span title={tr("Criterion、BFI 影评人榜、BFI 导演榜与 TSPDT")}>
+        <span title={tr("全部电影片单")}>
           {demo && tr("示例 · ")}
           {tr("全部片单")}
         </span>

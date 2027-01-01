@@ -5,12 +5,14 @@ import { polls } from "./polls.js";
 import "./intersection.css";
 
 const sources = ["criterion", ...Object.keys(polls)];
+export const allIntersection = sources.length === 5 ? "五榜交集" : "四榜交集";
+export const otherListCount = sources.length - 1;
 export const sourceName = (id) =>
   id === "criterion"
     ? "CC"
     : polls[id].brand === "BFI"
       ? "BFI " + polls[id].name
-      : "TSPDT";
+      : polls[id].brand;
 
 const sourceId = (poll) =>
   poll ? sources.find((id) => polls[id] === poll) : "criterion";
@@ -80,7 +82,7 @@ export function IntersectionPanel({
           onClick={() => change(others)}
           disabled={selection.length === others.length}
         >
-          {tr("四榜交集")}
+          {tr(allIntersection)}
         </button>
         <button
           className="intersection-reset"

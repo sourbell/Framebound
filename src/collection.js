@@ -228,8 +228,8 @@ function sameNote(local, row) {
     : !local.note;
 }
 
-// Resolve a backup once, at import, against the whole archive (all four
-// lists). null means it was a distinct viewing, not a future local edit.
+// Resolve a backup once, at import, against every list. null means it
+// was a distinct viewing, not a future local edit.
 export function linkRewatches(item, data, index) {
   const film = matchedFilm(item, data, index);
   if (!film) return item;

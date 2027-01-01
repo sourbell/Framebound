@@ -4,6 +4,8 @@ import thousand from "./tspdt-2026.json" with { type: "json" };
 import extra from "./tspdt-meta.json" with { type: "json" };
 import memberStills from "./tspdt-stills.json" with { type: "json" };
 import { backdrop } from "./artwork.js";
+import { letterboxdPoll, letterboxdSource } from "./letterboxd.js";
+import yearEnd from "./letterboxd-2026.json" with { type: "json" };
 import {
   filmKey,
   findFilm,
@@ -78,6 +80,7 @@ export const polls = {
     rows: tspdtRows,
     paged: true,
   },
+  [letterboxdSource]: letterboxdPoll(yearEnd),
 };
 
 const workKey = (row) => row.key ?? row.cc ?? "bfi:" + row.id;
@@ -123,16 +126,24 @@ export function pollIndex(poll, cc) {
         ? bfiStill(image)
         : (row.still ??
           (shared?.spine ? backdrop(shared) : undefined) ??
-          "https://theyshootpictures.com/resources/GF1000_Images_New/" + image);
+          (poll.brand === "TSPDT" && image
+            ? "https://theyshootpictures.com/resources/GF1000_Images_New/" +
+              image
+            : backdrop(work)));
     return {
       ...work,
+      ...row.editionOverride,
       director: work.director || director,
-      aliases: [...new Set([...(work.aliases || []), title])],
+      aliases: [
+        ...new Set([...(work.aliases || []), title, ...(row.aliases ?? [])]),
+      ],
       poll: {
         ...row,
         brand: poll.brand,
         label: poll.label + " · " + poll.name,
-        url: slug ? "https://www.bfi.org.uk/film/" + id + "/" + slug : poll.url,
+        url:
+          row.url ??
+          (slug ? "https://www.bfi.org.uk/film/" + id + "/" + slug : poll.url),
         still,
       },
     };
@@ -164,6 +175,10 @@ export function filterPoll(
     return (
       findFilm(f, text) ||
       (needle && normalize(row.director).includes(needle)) ||
+      (needle &&
+        row.directorAliases?.some((alias) =>
+          normalize(alias).includes(needle),
+        )) ||
       String(row.year) === text
     );
   });

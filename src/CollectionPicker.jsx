@@ -8,7 +8,8 @@ const sources = [
   ...Object.entries(polls).map(([value, p]) => [
     value,
     p.label,
-    (p.brand === "BFI" ? "视与听" : p.year ? p.year + " 版" : "影史佳片") +
+    (p.edition ??
+      (p.brand === "BFI" ? "视与听" : p.year ? p.year + " 版" : "影史佳片")) +
       " · " +
       p.rows.length.toLocaleString("en-US") +
       " 部",

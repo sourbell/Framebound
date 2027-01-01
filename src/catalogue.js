@@ -37,6 +37,7 @@ export const initialFacets = {
   genre: "",
   month: "",
   unfold: false,
+  exclusive: false,
 };
 export const decadeOf = (year) =>
   year ? Math.floor(year / 10) * 10 + " 年代" : "";
@@ -44,6 +45,7 @@ export const isRating = (key) => key === "imdb" || key === "douban";
 
 export function metadata(film) {
   if (film.program || film.kind === "set") return {};
+  if (film.poll?.facts) return film.poll.facts;
   const id = film.imdb ?? imdbId(film);
   if (film.memberKey?.startsWith("imdb:") && film.poll) {
     return {
@@ -222,6 +224,7 @@ export function browseCatalogue(
   for (const film of matches) {
     const { spine, program } = film;
     const key = filmKey(film);
+    if (facets.exclusive && model.locations.get(key)?.length !== 1) continue;
     const locations = intersection.length ? model.locations.get(key) : null;
     if (
       locations &&

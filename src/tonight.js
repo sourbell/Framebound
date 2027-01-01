@@ -38,7 +38,7 @@ export function tonightPool(index, collection, plans, today = day()) {
       continue;
     choices.push({
       film,
-      minutes: minutes[key],
+      minutes: film.poll?.minutes ?? minutes[key],
       wished: wishes.has(key),
       plan: remaining.get(key),
     });

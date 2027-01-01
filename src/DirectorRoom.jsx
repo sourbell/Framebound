@@ -336,9 +336,9 @@ function Programme({ room, start, choose }) {
           )}
           <span
             className="room-scope"
-            title={tr("CC、BFI 双榜与 TSPDT 合并去重，不是导演的完整作品年表")}
+            title={tr("跨片单合并去重，不是导演的完整作品年表")}
           >
-            {tr("四榜合计收录")} {total} {tr("部")}
+            {tr("片单合计收录")} {total} {tr("部")}
           </span>
         </div>
         <h2

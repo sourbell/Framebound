@@ -30,7 +30,10 @@ export function titleKey(film) {
 
 export function titleLogo(film) {
   const entry =
-    film.poll && !film.poll.cc ? pollArt[film.tmdb] : titleArt[titleKey(film)];
+    film.poll?.logo ??
+    (film.poll && !film.poll.cc
+      ? pollArt[film.tmdb]
+      : titleArt[titleKey(film)]);
   if (!entry) return;
   const [language, path, variant] = entry;
   const src = "https://image.tmdb.org/t/p/w500/" + path + ".png";

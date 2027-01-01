@@ -958,7 +958,7 @@ function Collection({ catalog, family }) {
                   className="room-trigger"
                   aria-label={tr("导演放映室")}
                   aria-haspopup="dialog"
-                  title={tr("导演放映室 · 查看四份片单收录的导演作品")}
+                  title={tr("导演放映室 · 查看各片单收录的导演作品")}
                   onClick={() => showDirector(film)}
                 >
                   <FilmSlate size={23} />

@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         帧藏 · Framebound
 // @namespace    https://github.com/sourbell/Framebound
-// @version      0.4.0
-// @description  在豆瓣电影中浏览 Criterion、BFI、TSPDT 与七份剧集榜单，整理个人收藏，记录重看札记和追剧进度。
+// @version      0.5.0
+// @description  在豆瓣电影中浏览 Criterion、BFI、TSPDT、Letterboxd 与七份剧集榜单，整理个人收藏，记录重看札记和追剧进度。
 // @author       sourbell
 // @homepageURL  https://github.com/sourbell/Framebound
 // @supportURL   https://github.com/sourbell/Framebound/issues

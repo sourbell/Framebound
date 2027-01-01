@@ -30,10 +30,7 @@ import { SlipEditor, SlipText } from "./RewatchSlip.jsx";
 function FilmLocations({ film, source, locate }) {
   const tr = useText();
   return (
-    <nav
-      className="film-locations"
-      aria-label={tr("所在片单 · Criterion、BFI 2022 与 TSPDT")}
-    >
+    <nav className="film-locations" aria-label={tr("所在片单")}>
       {filmLocations(film).map(({ source: id, name, target, row }) => {
         const cc = id === "criterion";
         const heading = cc
@@ -41,7 +38,9 @@ function FilmLocations({ film, source, locate }) {
             ? "CC · 套装"
             : "CC · SPINE"
           : polls[id].brand + " · " + name;
-        const caption = <span>{tr(heading)}</span>;
+        const caption = (
+          <span>{polls[id]?.edition ? polls[id].brand : tr(heading)}</span>
+        );
         if (target == null)
           return (
             <span className="location absent" key={id}>
@@ -249,6 +248,7 @@ export function Timeline({
           directorLink ?? film.director,
           !film.program &&
             (film.poll?.yearLabel ?? film.poll?.year ?? film.year),
+          film.poll?.cut && tr(film.poll.cut),
         ]
           .filter(Boolean)
           .map((part, i) => (

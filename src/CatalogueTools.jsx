@@ -11,7 +11,12 @@ import {
 } from "@phosphor-icons/react";
 import { initialFacets, isRating, snapshots, sorts } from "./catalogue.js";
 import { stamp } from "./collection.js";
-import { IntersectionPanel, sourceName } from "./Intersection.jsx";
+import {
+  allIntersection,
+  IntersectionPanel,
+  otherListCount,
+  sourceName,
+} from "./Intersection.jsx";
 
 const labels = {
   decade: "上映年代",
@@ -20,11 +25,13 @@ const labels = {
   month: "观看月份",
 };
 const display = (key, value) =>
-  key === "month"
-    ? stamp(value) + " 看过"
-    : key === "unfold"
-      ? "展开套装"
-      : value;
+  key === "exclusive"
+    ? "仅本榜收录"
+    : key === "month"
+      ? stamp(value) + " 看过"
+      : key === "unfold"
+        ? "展开套装"
+        : value;
 
 function Picker({ title, value, children, onChange, caption }) {
   const tr = useText();
@@ -138,8 +145,8 @@ export function CatalogueTools({
   const active = [...filters];
   if (!expanded && comparing)
     active.unshift([
-      intersection.length === 3
-        ? "四榜交集"
+      intersection.length === otherListCount
+        ? allIntersection
         : intersection.map(sourceName).join(" ∩ "),
       () => intersect([]),
     ]);
@@ -341,6 +348,16 @@ export function CatalogueTools({
             >
               {tr("CC 收录")}
             </button>
+            {poll.exclusive && (
+              <button
+                className="poll-toggle"
+                aria-pressed={!!facets.exclusive}
+                title={tr("只看未被其他电影片单收录的作品")}
+                onClick={() => change("exclusive", !facets.exclusive)}
+              >
+                {tr("仅本榜收录")}
+              </button>
+            )}
             {poll.note && <span className="poll-ties">{tr(poll.note)}</span>}
           </div>
         )}

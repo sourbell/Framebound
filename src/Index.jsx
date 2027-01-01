@@ -405,6 +405,7 @@ export const FilmIndex = memo(function FilmIndex({
   const paged = !poll || poll.paged;
   const end = paged ? Math.min(rows.length, start + limit) : rows.length;
   function update(next) {
+    if (next.exclusive && intersection.length) setIntersection([]);
     setFacets(next);
     if (next.unfold && state === "套装") setState(next.month ? "已看" : "全部");
     else if (
@@ -434,6 +435,8 @@ export const FilmIndex = memo(function FilmIndex({
       });
   }
   function intersect(next) {
+    if (next.length && facets.exclusive)
+      setFacets({ ...facets, exclusive: false });
     if (next.length && state === "套装") setState("全部");
     setIntersection(next);
   }
@@ -590,9 +593,21 @@ export const FilmIndex = memo(function FilmIndex({
             {poll.brand} · {poll.heading.join(" ")} ↗
           </a>
           <span>
-            {poll.brand === "TSPDT"
-              ? tr("2026 年 · 第 21 版　排名与影片年份以 TSPDT 原榜为准。")
-              : tr("「=」表示并列名次，排名和年份以 BFI 原榜为准。")}
+            {poll.noteText
+              ? tr(poll.noteText)
+              : poll.brand === "TSPDT"
+                ? tr("2026 年 · 第 21 版　排名与影片年份以 TSPDT 原榜为准。")
+                : tr("「=」表示并列名次，排名和年份以 BFI 原榜为准。")}
+            {poll.archive && (
+              <a
+                href={poll.archive.url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {" "}
+                {tr("快照来源")} · {poll.archive.name} ↗
+              </a>
+            )}
           </span>
         </div>
       )}

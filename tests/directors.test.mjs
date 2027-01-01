@@ -14,14 +14,14 @@ import { pollIndex, polls } from "../src/polls.js";
 const cc = indexCatalog(catalog);
 const { groups, byFilm, index } = directorIndex(cc);
 
-test("a director has one chronological programme across the four lists", () => {
+test("a director has one chronological programme across the five lists", () => {
   const [wong] = byFilm.get(147);
   assert.equal(wong.name, "王家卫");
   assert.ok(wong.aliases.includes("Wong Kar-wai"));
   assert.ok(wong.aliases.includes("Wong Kar Wai"));
   assert.deepEqual(
     wong.films.map((f) => f.zh),
-    ["阿飞正传", "重庆森林", "春光乍泄", "花样年华"],
+    ["阿飞正传", "重庆森林", "堕落天使", "春光乍泄", "花样年华"],
   );
   assert.equal(wong.films.at(-1), cc.byNumber.get(147));
   assert.equal(wong.films[0].poll.brand, "TSPDT");

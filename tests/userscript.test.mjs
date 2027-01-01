@@ -255,6 +255,8 @@ test("帧藏印记 opens the right shelf, poster and diary without changing the 
     "第 5 名 ",
   );
   assert.equal(critics("dialog"), null);
+  const letterboxd = await open("1291557/letterboxd-2026", "花样年华", "第 92 名 ");
+  assert.match(letterboxd(".collection-label").textContent, /Letterboxd/);
   const diary = await open("1291557/diary", "花样年华", "并列第 9 名 ");
   assert.match(diary("dialog .timeline").textContent, /旧时光/);
   const member = await open("1307914/criterion", "无间道三部曲", "#1159 ");
@@ -604,11 +606,11 @@ test("片单交集 keeps ranks and watch filters across layouts, collapse and re
   assert.match(find(".intersection-count").textContent, /157\s*部/);
   assert.match(find(love + " .cross-ranks").textContent, /5/);
   click(".intersection-all");
-  await waitFor(t, () => assert.equal(checked(), 3));
-  assert.match(find(".intersection-count").textContent, /69\s*部/);
+  await waitFor(t, () => assert.equal(checked(), 4));
+  assert.match(find(".intersection-count").textContent, /48\s*部/);
   assert.deepEqual(
     Array.from(find(love + " .cross-ranks").children, (el) => el.textContent),
-    ["影评人 #5", "导演 #9", "TSPDT #17"],
+    ["影评人 #5", "导演 #9", "TSPDT #17", "Letterboxd #92"],
   );
   click(".intersection-trigger");
   await waitFor(t, () =>
@@ -623,7 +625,7 @@ test("片单交集 keeps ranks and watch filters across layouts, collapse and re
   click("dialog .close");
   await waitFor(t, () => assert.ok(!find("dialog")));
   click(".intersection-trigger");
-  await waitFor(t, () => assert.equal(checked(), 3));
+  await waitFor(t, () => assert.equal(checked(), 4));
   click('.intersection-panel [data-state="未看"]');
   await waitFor(t, () => assert.ok(!find(love)));
   assert.match(find(samurai).textContent, /想看/);
@@ -663,7 +665,8 @@ test("导演放映室 merges cross-list viewings without moving the CC shelf or 
       /王家卫/,
     ),
   );
-  assert.equal(works().length, 4);
+  assert.equal(works().length, 5);
+  assert.ok(works().some((work) => work.textContent.includes("堕落天使")));
   assert.ok(find('button.room-work[data-key="147"]'));
   filter("已看").click();
   await waitFor(t, () => assert.equal(works().length, 2));
@@ -686,10 +689,10 @@ test("导演放映室 merges cross-list viewings without moving the CC shelf or 
   await waitFor(t, () => assert.equal(works().length, 1));
   assert.equal(works()[0].dataset.key, "453");
   filter("未看").click();
-  await waitFor(t, () => assert.equal(works().length, 2));
+  await waitFor(t, () => assert.equal(works().length, 3));
   assert.ok(!find('button.room-work[data-key="147"]'));
   filter("全部").click();
-  await waitFor(t, () => assert.equal(works().length, 4));
+  await waitFor(t, () => assert.equal(works().length, 5));
   find("dialog.director-room .room-close").click();
   await waitFor(t, () => assert.ok(!find("dialog")));
   assert.match(shelf(), /#0147 花样年华/);
@@ -697,7 +700,7 @@ test("导演放映室 merges cross-list viewings without moving the CC shelf or 
   assert.deepEqual(navigation, []);
 });
 
-test("导演放映室 uses # for all four labels and keeps ties in the tooltip", async (t) => {
+test("导演放映室 uses # for all five labels and keeps ties in the tooltip", async (t) => {
   const library = JSON.stringify({
     local: [{ spine: 1134, key: "bull", date: "2024-04-15" }],
     synced: [],
@@ -711,7 +714,7 @@ test("导演放映室 uses # for all four labels and keeps ties in the tooltip",
   await waitFor(t, () => assert.ok(ranks()));
   assert.deepEqual(
     Array.from(ranks().children, (el) => el.textContent),
-    ["CC #1134", "影评人 #129", "导演 #22", "TSPDT #35"],
+    ["CC #1134", "影评人 #129", "导演 #22", "TSPDT #35", "Letterboxd #337"],
   );
   assert.match(ranks().children[1].title, /并列第 129 名/);
   assert.match(ranks().children[2].title, /并列第 22 名/);

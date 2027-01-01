@@ -179,6 +179,21 @@ dialog.wide .panel {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   border-top: 1px solid var(--line);
 }
+@media (min-width: 701px) {
+  .film-locations:has(> :nth-child(5)) {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .film-locations:has(> :nth-child(5)) .location {
+    padding-inline: 0.55em;
+    font-size: 13px;
+    letter-spacing: 0;
+  }
+  .film-locations:has(> :nth-child(5)) .location > :first-child {
+    font-size: 12px;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+}
 .location {
   display: grid;
   align-content: center;
@@ -247,6 +262,11 @@ button.location:is(:hover, :focus-visible) {
 @media (max-width: 700px) {
   .film-locations {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .film-locations > :nth-child(5):last-child {
+    grid-column: 1 / -1;
+    grid-template-columns: auto 1fr;
+    gap: 1em;
   }
   .location:nth-child(n + 3) {
     border-top: 1px solid var(--line);

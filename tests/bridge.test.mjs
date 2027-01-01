@@ -176,6 +176,13 @@ test("poster transfer rejects external URLs, altered paths, HTML and excessive i
   assert.equal(calls.length,2);
 });
 
+test("the extension needs only storage and a Douban content script, without extra host grants", () => {
+  assert.deepEqual(manifest.permissions, ["storage"]);
+  assert.deepEqual(manifest.host_permissions ?? [], []);
+  assert.deepEqual(manifest.optional_host_permissions ?? [], []);
+  assert.deepEqual(manifest.content_scripts.flatMap(entry => entry.matches), ["https://movie.douban.com/*"]);
+});
+
 test("extension name, toolbar and standalone page share the Framebound brand", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   assert.deepEqual(manifest.content_scripts[0].js, ["douban.js"]);
@@ -331,11 +338,12 @@ both("subject imprints link exact public ranks and the diary without reading any
   assert.equal(imprint.nextElementSibling.id, "rating-trend");
   const links = [...imprint.querySelectorAll("a")];
   assert.deepEqual(links.map(a => a.href), [
-    "diary", "criterion", "bfi-2022-critics", "bfi-2022-directors", "tspdt-1000",
+    "diary", "criterion", "bfi-2022-critics", "bfi-2022-directors", "tspdt-1000", "letterboxd-2026",
   ].map(source => origin + "/framebound#subject/1291557/" + source));
   assert.ok(links.every(a => a.target === "_blank" && a.rel.includes("noopener")));
   assert.deepEqual(links.slice(1).map(a => a.querySelector("b").firstChild.textContent),
-    ["#147", "#5", "#9", "#17"]);
+    ["#147", "#5", "#9", "#17", "#92"]);
+  assert.match(links[5].title, /Letterboxd Top 500.*#92/);
   assert.match(links[3].title, /BFI 2022 导演榜 并列 #9/);
   assert.deepEqual(calls, []);
   assert.deepEqual(stream, []);
