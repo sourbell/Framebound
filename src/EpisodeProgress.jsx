@@ -1,3 +1,4 @@
+import { useText } from "./Language.jsx";
 import { useState } from "react";
 import { Minus, Plus, ArrowRight } from "@phosphor-icons/react";
 import { Panel } from "./Diary.jsx";
@@ -13,13 +14,14 @@ export function EpisodeProgress({
   close,
   finish,
 }) {
+  const tr = useText();
   const [value, setValue] = useState(String(record.episode || 1));
   const [error, setError] = useState("");
   const [clearing, setClearing] = useState(false);
   const { total, split } = episodeInfo(show, record);
   const n = Number(value);
   const valid = Number.isInteger(n) && n >= 1 && n <= 9999;
-  const title = show.cn + " · " + seasonName(show, record.n);
+  const title = show.cn + " · " + tr(seasonName(show, record.n));
   function submit(e) {
     e.preventDefault();
     if (!valid && !clearing)
@@ -36,11 +38,11 @@ export function EpisodeProgress({
   }
   return (
     <Panel
-      title={"记进度 · " + title}
+      title={tr("记进度 · ") + title}
       close={clearing ? () => setClearing(false) : close}
     >
       <form className="tv-form tv-diary tv-episode" onSubmit={submit}>
-        <div className="eyebrow">SERIES　/　在追</div>
+        <div className="eyebrow">{tr("SERIES / 在追")}</div>
         <div className="tv-pair">
           <SeriesCover
             show={show}
@@ -50,23 +52,26 @@ export function EpisodeProgress({
           <div>
             <h2>{title}</h2>
             <small>
-              {total ? "共 " + total + " 集（参考）" : "总集数待核实"}
-              {split ? " · 各版本分集不同" : ""}
+              {total ? tr("共 {0} 集（参考）", total) : tr("总集数待核实")}
+              {split ? tr(" · 各版本分集不同") : ""}
             </small>
           </div>
         </div>
         {clearing ? (
           <p>
-            清除{cloud ? "帧藏" : "本机"}的第 {record.episode}{" "}
-            集进度？不影响札记和豆瓣记录。
+            {tr(
+              "清除{0}的第 {1} 集进度？不影响札记和豆瓣记录。",
+              cloud ? tr("帧藏") : tr("本机"),
+              record.episode,
+            )}
           </p>
         ) : (
           <>
-            <label htmlFor="tv-episode">已看完第几集？</label>
+            <label htmlFor="tv-episode">{tr("已看完第几集？")}</label>
             <div className="tv-stepper">
               <button
                 type="button"
-                aria-label="少一集"
+                aria-label={tr("少一集")}
                 disabled={!valid || n < 2}
                 onClick={() => setValue(String(n - 1))}
               >
@@ -90,7 +95,7 @@ export function EpisodeProgress({
               />
               <button
                 type="button"
-                aria-label="多一集"
+                aria-label={tr("多一集")}
                 disabled={n >= 9999}
                 onClick={() => setValue(String((valid ? n : 0) + 1))}
               >
@@ -99,16 +104,17 @@ export function EpisodeProgress({
             </div>
             <small role="status">
               {valid && (!total || n < total)
-                ? "下次从第 " + (n + 1) + " 集继续。"
+                ? tr("下次从第 {0} 集继续。", n + 1)
                 : ""}
-              {cloud ? "进度随账号同步" : "进度只存本机"}，不会自动标为看过。
+              {cloud ? tr("进度随账号同步") : tr("进度只存本机")}
+              {tr("，不会自动标为看过。")}
             </small>
             <button type="button" className="tv-finish" onClick={finish}>
-              已看完，补记日期 <ArrowRight size={17} />
+              {tr("已看完，补记日期")} <ArrowRight size={17} />
             </button>
           </>
         )}
-        {error && <p role="alert">{error}</p>}
+        {error && <p role="alert">{tr(error)}</p>}
         <div className="footer">
           {!!record.episode && !clearing && (
             <button
@@ -116,17 +122,17 @@ export function EpisodeProgress({
               className="delete"
               onClick={() => setClearing(true)}
             >
-              清除进度
+              {tr("清除进度")}
             </button>
           )}
           <button
             type="button"
             onClick={clearing ? () => setClearing(false) : close}
           >
-            取消
+            {tr("取消")}
           </button>
           <button type="submit" className="primary">
-            {clearing ? "确认清除" : "保存进度"}
+            {clearing ? tr("确认清除") : tr("保存进度")}
           </button>
         </div>
       </form>

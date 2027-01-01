@@ -1,3 +1,4 @@
+import { useText } from "./Language.jsx";
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
@@ -17,6 +18,7 @@ const scopes = { all: "全部未看", wishes: "我的想看", plan: "补完计�
 const limits = [0, 90, 120, 150];
 
 export function Tonight({ index, currentKey, collection, plans, pick }) {
+  const tr = useText();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = setTimeout(
@@ -44,12 +46,12 @@ export function Tonight({ index, currentKey, collection, plans, pick }) {
     <div className="tonight">
       <div className="tonight-heading">
         <MoonStars size={23} aria-hidden="true" />
-        今晚看什么
-        <span>{source}</span>
+        {tr("今晚看什么")}
+        <span>{tr(source)}</span>
       </div>
       <div className="tonight-filters">
-        <div role="group" aria-label="选片范围">
-          <span>选片范围</span>
+        <div role="group" aria-label={tr("选片范围")}>
+          <span>{tr("选片范围")}</span>
           {Object.entries(scopes).map(([value, text]) => (
             <button
               key={value}
@@ -61,12 +63,12 @@ export function Tonight({ index, currentKey, collection, plans, pick }) {
                 }
               }}
             >
-              {text}
+              {tr(text)}
             </button>
           ))}
         </div>
-        <div role="group" aria-label="最长片长">
-          <span>片长上限</span>
+        <div role="group" aria-label={tr("最长片长")}>
+          <span>{tr("片长上限")}</span>
           {limits.map((value) => (
             <button
               key={value}
@@ -78,7 +80,7 @@ export function Tonight({ index, currentKey, collection, plans, pick }) {
                 }
               }}
             >
-              {value ? value + " 分钟" : "不限"}
+              {value ? value + tr(" 分钟") : tr("不限")}
             </button>
           ))}
         </div>
@@ -91,16 +93,16 @@ export function Tonight({ index, currentKey, collection, plans, pick }) {
             <FilmStrip size={42} aria-hidden="true" />
             <strong>
               {!pool.length
-                ? "这份片单暂时没有可选的未看影片"
+                ? tr("这份片单暂时没有可选的未看影片")
                 : timeTooShort
-                  ? "没有符合片长的影片"
+                  ? tr("没有符合片长的影片")
                   : scope === "plan"
-                    ? "这份片单还没有可补完的影片"
-                    : "这份片单里暂时没有想看的电影"}
+                    ? tr("这份片单还没有可补完的影片")
+                    : tr("这份片单里暂时没有想看的电影")}
             </strong>
             {timeTooShort ? (
               <button className="underline" onClick={() => setLimit(0)}>
-                不限片长再挑
+                {tr("不限片长再挑")}
               </button>
             ) : pool.length > 0 ? (
               <button
@@ -110,7 +112,7 @@ export function Tonight({ index, currentKey, collection, plans, pick }) {
                   setPosition(0);
                 }}
               >
-                从全部未看里挑
+                {tr("从全部未看里挑")}
               </button>
             ) : null}
           </div>
@@ -118,8 +120,8 @@ export function Tonight({ index, currentKey, collection, plans, pick }) {
       </div>
       <div className="tonight-controls">
         <span>
-          {options.length.toLocaleString("en-US")} 部可选
-          {limit > 0 && <small>仅含已知片长</small>}
+          {options.length.toLocaleString("en-US")} {tr("部可选")}
+          {limit > 0 && <small>{tr("仅含已知片长")}</small>}
         </span>
         {item && (
           <>
@@ -129,10 +131,10 @@ export function Tonight({ index, currentKey, collection, plans, pick }) {
               onClick={() => setPosition((i) => (i + 1) % options.length)}
             >
               <DiceFive key={position} size={20} aria-hidden="true" />
-              换一部
+              {tr("换一部")}
             </button>
             <button className="primary" onClick={() => pick(item.film)}>
-              就看这部
+              {tr("就看这部")}
               <ArrowRight size={18} aria-hidden="true" />
             </button>
           </>
@@ -143,6 +145,7 @@ export function Tonight({ index, currentKey, collection, plans, pick }) {
 }
 
 function Screening({ item, now }) {
+  const tr = useText();
   const { film, minutes, plan, wished } = item;
   const art = coverArt(film, true);
   const still = film.poll?.still ?? backdrop(film);
@@ -151,7 +154,10 @@ function Screening({ item, now }) {
   const details = [
     film.director,
     film.poll?.yearLabel ?? film.poll?.year ?? film.year,
-    genres?.slice(0, 2).join(" / "),
+    genres
+      ?.slice(0, 2)
+      .map((g) => tr(g))
+      .join(" / "),
   ];
   return (
     <article className="screening" style={{ "--tone": art.color }}>
@@ -167,7 +173,7 @@ function Screening({ item, now }) {
           <Thumbnail film={film} />
         </div>
         <div className="screening-copy">
-          <div>{editionLabel(film)}</div>
+          <div>{tr(editionLabel(film))}</div>
           <h2>{label(film)}</h2>
           {film.zh && film.title !== film.zh && (
             <div lang="en">{film.title}</div>
@@ -177,23 +183,25 @@ function Screening({ item, now }) {
       </div>
       <div className="screening-stub">
         <div>
-          <strong>{minutes ? minutes + " 分钟" : "片长未知"}</strong>
+          <strong>{minutes ? minutes + tr(" 分钟") : tr("片长未知")}</strong>
           <span>
             {plan
-              ? plan.label + " · 已看 " + plan.watched + "/" + plan.total
+              ? plan.label + tr(" · 已看 ") + plan.watched + "/" + plan.total
               : wished
-                ? "来自我的想看"
-                : "还没看过"}
+                ? tr("来自我的想看")
+                : tr("还没看过")}
           </span>
         </div>
         {time && (
           <div className="screening-times">
             <span>
-              <time>{time.start}</time>现在开场
+              <time>{time.start}</time>
+              {tr("现在开场")}
             </span>
             <ArrowRight size={21} aria-hidden="true" />
             <span>
-              <time>{time.finish}</time>预计散场
+              <time>{time.finish}</time>
+              {tr("预计散场")}
             </span>
           </div>
         )}

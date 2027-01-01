@@ -1,3 +1,4 @@
+import { useText, useLocale } from "./Language.jsx";
 import {
   useState,
   useEffect,
@@ -61,6 +62,7 @@ export function Memory({ entry }) {
 
 export const external = { target: "_blank", rel: "noopener noreferrer" };
 export function Links({ film }) {
+  const tr = useText();
   const search =
     film.parentSpine === 100
       ? "Beastie Boys: " + film.title.replaceAll("’", "'")
@@ -69,12 +71,13 @@ export function Links({ film }) {
     <div className="links">
       {film.poll && (
         <a href={film.poll.url} {...external}>
-          {film.poll.brand} {film.poll.slug ? "详情" : "榜单"} <ArrowUpRight />
+          {film.poll.brand} {film.poll.slug ? tr("详情") : tr("榜单")}{" "}
+          <ArrowUpRight />
         </a>
       )}
       {film.url && (
         <a href={film.url} {...external}>
-          Criterion 详情 <ArrowUpRight />
+          {tr("Criterion 详情")} <ArrowUpRight />
         </a>
       )}
       {film.douban && (
@@ -82,7 +85,7 @@ export function Links({ film }) {
           href={"https://movie.douban.com/subject/" + film.douban + "/"}
           {...external}
         >
-          豆瓣条目 <ArrowUpRight />
+          {tr("豆瓣条目")} <ArrowUpRight />
         </a>
       )}
       {film.doubanParts?.map((id, i) => (
@@ -91,7 +94,8 @@ export function Links({ film }) {
           href={"https://movie.douban.com/subject/" + id + "/"}
           {...external}
         >
-          豆瓣·{i === 0 ? "上部" : "下部"} <ArrowUpRight />
+          {tr("豆瓣·")}
+          {i === 0 ? tr("上部") : tr("下部")} <ArrowUpRight />
         </a>
       ))}
       {film.doubanRelated && (
@@ -99,10 +103,11 @@ export function Links({ film }) {
           href={
             "https://movie.douban.com/subject/" + film.doubanRelated.id + "/"
           }
-          title="仅供查阅，其他版本不参与本片同步"
+          title={tr("仅供查阅，其他版本不参与本片同步")}
           {...external}
         >
-          豆瓣·{film.doubanRelated.label} <ArrowUpRight />
+          {tr("豆瓣·")}
+          {tr(film.doubanRelated.label)} <ArrowUpRight />
         </a>
       )}
       {!film.douban && !film.doubanParts && !film.doubanRelated && search && (
@@ -112,10 +117,10 @@ export function Links({ film }) {
             encodeURIComponent(search) +
             "&cat=1002"
           }
-          title="未确认可用的独立条目，仅搜索，不参与同步"
+          title={tr("未确认可用的独立条目，仅搜索，不参与同步")}
           {...external}
         >
-          去豆瓣搜索 <ArrowUpRight />
+          {tr("去豆瓣搜索")} <ArrowUpRight />
         </a>
       )}
     </div>
@@ -194,6 +199,7 @@ export function Hero({
   onWish,
   open,
 }) {
+  const tr = useText();
   const n = filmKey(film),
     last = entries[0];
   const image = film.poll?.still ?? backdrop(film);
@@ -201,11 +207,16 @@ export function Hero({
   const viewed = film.program?.filter((m) =>
     memberViewing(m, collection),
   ).length;
+  const addWish = useLocale() === "en" ? tr("加入想看") : tr("想看");
   const programLink = film.program && (
     <button className="program-link" onClick={() => open("film")}>
       {viewed
-        ? "查看片单 · 已看 " + viewed + "/" + film.program.length + " 部"
-        : "查看收录的 " + film.program.length + " 部作品"}{" "}
+        ? tr("查看片单 · 已看 ") +
+          viewed +
+          "/" +
+          film.program.length +
+          tr(" 部")
+        : tr("查看收录的 ") + film.program.length + tr(" 部作品")}{" "}
       <ArrowRight size={18} />
     </button>
   );
@@ -222,7 +233,7 @@ export function Hero({
         </span>
         {image && <Artwork key={image} src={image} kind="backdrop" />}
       </div>
-      <section className="feature" aria-label="当前影片" key={"film" + n}>
+      <section className="feature" aria-label={tr("当前影片")} key={"film" + n}>
         <div className="eyebrow">
           {poll ? (
             <>
@@ -235,14 +246,14 @@ export function Hero({
                     ? "They Shoot Pictures, Don't They? · "
                     : "") + poll.heading.join(" ")
                 }
-                aria-label={poll.label + " " + poll.name + " · 原榜"}
+                aria-label={poll.label + " " + tr(poll.name) + tr(" · 原榜")}
               >
                 <b lang="en">
                   {poll.brand === "BFI" ? "Sight and Sound" : poll.brand}
                 </b>
-                {poll.name} <ArrowUpRight size={15} />
+                {tr(poll.name)} <ArrowUpRight size={15} />
               </a>
-              <span>{rankLabel(film.poll)}</span>
+              <span>{tr(rankLabel(film.poll))}</span>
             </>
           ) : (
             "SPINE #" + pad(n)
@@ -270,32 +281,38 @@ export function Hero({
                 </button>
               ) : (
                 <button className="add-note" onClick={() => open("note", last)}>
-                  写一则观影札记 <ArrowRight />
+                  {tr("写一则观影札记")} <ArrowRight />
                 </button>
               )}
               <div className="watch-stats">
-                {programLink || <span>上次观看　{stamp(last.date)}</span>}
+                {programLink || (
+                  <span>
+                    {tr("上次观看")}　{tr(stamp(last.date))}
+                  </span>
+                )}
                 <button
                   className="underline"
                   onClick={() => open("film")}
-                  title={rewatchSlip ? "重看夹笺：" + rewatchSlip : undefined}
+                  title={
+                    rewatchSlip ? tr("重看夹笺：") + rewatchSlip : undefined
+                  }
                 >
                   {rewatchSlip && (
                     <BookmarkSimple
                       className="slip-mark"
                       weight="fill"
                       size={16}
-                      aria-label="有重看夹笺"
+                      aria-label={tr("有重看夹笺")}
                     />
                   )}
-                  看过 {entries.length} 次 <ArrowRight size={19} />
+                  {tr("看过 {0} 次", entries.length)} <ArrowRight size={19} />
                 </button>
               </div>
             </div>
             <div className="actions">
               <button className="outline" onClick={() => open("record")}>
                 <Plus />
-                记重看
+                {tr("记重看")}
               </button>
               <Player film={film} />
             </div>
@@ -303,10 +320,10 @@ export function Hero({
         ) : (
           <>
             <div className="unseen-meta">
-              {programLink || "还没看过"}
+              {programLink || tr("还没看过")}
               {poll ? (
                 <button className="underline" onClick={() => open("film")}>
-                  影片与记录 <ArrowRight size={18} />
+                  {tr("影片与记录")} <ArrowRight size={18} />
                 </button>
               ) : (
                 <Links film={film} />
@@ -315,7 +332,7 @@ export function Hero({
             <div className="actions">
               <button className="outline" onClick={() => open("record")}>
                 <Plus />
-                {film.program ? "记整套看过" : "记看过"}
+                {film.program ? tr("记整套看过") : tr("记看过")}
               </button>
               <button
                 className={"wish" + (wished ? " accent" : "")}
@@ -324,7 +341,7 @@ export function Hero({
                 aria-pressed={wished}
               >
                 {wished ? <Check /> : <BookmarkSimple />}
-                {wished ? "已想看" : "想看"}
+                {wished ? tr("已想看") : addWish}
               </button>
               <Player film={film} />
             </div>
@@ -349,6 +366,7 @@ export function Atlas({
   profile,
   openData,
 }) {
+  const tr = useText();
   const [hover, setHover] = useState(null);
   const [picker, setPicker] = useState(false);
   const rangeMenu = useRef(null);
@@ -543,7 +561,7 @@ export function Atlas({
               <button
                 key={direction}
                 disabled={next == null}
-                aria-label={direction < 0 ? "上一部影片" : "下一部影片"}
+                aria-label={direction < 0 ? tr("上一部影片") : tr("下一部影片")}
                 onClick={() => {
                   onStep({ key: next });
                   turn(next);
@@ -557,41 +575,42 @@ export function Atlas({
       )}
       <section
         className="atlas"
-        aria-label="我的覆盖"
+        aria-label={tr("我的覆盖")}
         data-slips={slips.length || (ranked ? "empty" : undefined)}
       >
         <div className="coverage-bar">
           <div className="coverage">
-            <span>我的覆盖</span>
+            <span>{tr("我的覆盖")}</span>
             <strong>{count.toLocaleString("en-US")}</strong>
             <span
               className="total"
               title={
                 ranked
-                  ? "每部上榜作品只计一次" + (hasTies ? "，含并列名次" : "")
-                  : "按独立编号计算，包含套装及已公布的预告"
+                  ? tr("每部上榜作品只计一次") +
+                    (hasTies ? tr("，含并列名次") : "")
+                  : tr("按独立编号计算，包含套装及已公布的预告")
               }
             >
-              / {total.toLocaleString("en-US")} 部
+              / {total.toLocaleString("en-US")} {tr("部")}
             </span>
             <span className="percent">
               {((count / total) * 100).toFixed(1)}%
             </span>
             <button
               className={"source" + (profile === "demo" ? "" : " active")}
-              title="查看数据来源与导入记录"
+              title={tr("查看数据来源与导入记录")}
               onClick={openData}
             >
               {profile === "demo"
-                ? "示例数据"
+                ? tr("示例数据")
                 : profile === "personal"
-                  ? "我的数据"
-                  : "同步豆瓣"}
+                  ? tr("我的数据")
+                  : tr("同步豆瓣")}
             </button>
           </div>
           <div className="legend">
-            <span>已看</span>
-            <span>未看</span>
+            <span>{tr("已看")}</span>
+            <span>{tr("未看")}</span>
             {(ranked || slips.length > 0) && (
               <LastFilmMenu
                 ref={progressMenu}
@@ -609,7 +628,7 @@ export function Atlas({
             onKeyDown={navigateRanges}
           >
             <button
-              aria-label={ranked ? "上一排名区间" : "上一百部"}
+              aria-label={ranked ? tr("上一排名区间") : tr("上一百部")}
               disabled={!range}
               onClick={() => change(range - 1)}
             >
@@ -620,18 +639,19 @@ export function Atlas({
               className="range-choose"
               title={
                 ranked
-                  ? "每 50 名一组" + (hasTies ? "，并列作品在同一组" : "")
+                  ? tr("每 50 名一组") +
+                    (hasTies ? tr("，并列作品在同一组") : "")
                   : undefined
               }
               aria-expanded={picker}
               onClick={() => setPicker(!picker)}
             >
               <span className="range-window" ref={number}>
-                <span>{rangeLabel(range, last, ranked)}</span>
+                <span>{tr(rangeLabel(range, last, ranked))}</span>
               </span>
             </button>
             <button
-              aria-label={ranked ? "下一排名区间" : "下一百部"}
+              aria-label={ranked ? tr("下一排名区间") : tr("下一百部")}
               disabled={range === finalRange}
               onClick={() => change(range + 1)}
             >
@@ -653,7 +673,7 @@ export function Atlas({
                       rangeTrigger.current?.focus({ preventScroll: true });
                     }}
                   >
-                    {rangeLabel(i, last, ranked)}
+                    {tr(rangeLabel(i, last, ranked))}
                   </button>
                 ))}
               </div>
@@ -668,8 +688,8 @@ export function Atlas({
               ref={rail}
               role="group"
               aria-label={
-                (ranked ? "按榜单排名浏览" : "按编号浏览") +
-                "，左右方向键切换影片，回车抽取或收回，Esc 收回"
+                (ranked ? tr("按榜单排名浏览") : tr("按编号浏览")) +
+                tr("，左右方向键切换影片，回车抽取或收回，Esc 收回")
               }
               aria-keyshortcuts="ArrowLeft ArrowRight Home End"
               onMouseLeave={() => setHover(null)}
@@ -684,12 +704,12 @@ export function Atlas({
                   (r) => r.kind === "set" && r.spine === n,
                 );
                 const status = progress
-                  ? " 套内已看 " + progress.watched + "/" + progress.total
+                  ? tr(" 套内已看 ") + progress.watched + "/" + progress.total
                   : seen
-                    ? " 已看"
+                    ? tr(" 已看")
                     : markers && f.program
-                      ? " 套内有未看影片"
-                      : " 未看";
+                      ? tr(" 套内有未看影片")
+                      : tr(" 未看");
                 const slot = (
                   <button
                     key={n}
@@ -718,11 +738,11 @@ export function Atlas({
                     onBlur={() => setHover(null)}
                     tabIndex={active ? 0 : -1}
                     aria-label={
-                      (ranked ? rankLabel(f.poll) : "#" + pad(n)) +
+                      (ranked ? tr(rankLabel(f.poll)) : "#" + pad(n)) +
                       " " +
                       label(f) +
                       status +
-                      (markers ? "，" + slipText(markers) : "")
+                      (markers ? tr("，") + slipText(markers, tr) : "")
                     }
                     aria-pressed={active}
                     aria-expanded={active && pulled}
@@ -755,7 +775,7 @@ export function Atlas({
                     {markers && (
                       <button
                         className="slip-tab"
-                        aria-label={slipText(markers)}
+                        aria-label={slipText(markers, tr)}
                         onFocus={() => setHover(n)}
                         onBlur={() => setHover(null)}
                         onPointerEnter={(e) => {
@@ -785,24 +805,26 @@ export function Atlas({
             {ranked ? rankNumber(films[0].poll) : pad(start)}
           </span>
           <div className="rail-preview">
-            <b>{ranked ? rankLabel(preview.poll) : "#" + pad(preview.spine)}</b>
+            <b>
+              {ranked ? tr(rankLabel(preview.poll)) : "#" + pad(preview.spine)}
+            </b>
             <span className="rail-title" title={previewTitle}>
               {previewTitle}
             </span>
             {hints ? (
-              <span className="rail-date last-hint" title={slipText(hints)}>
+              <span className="rail-date last-hint" title={slipText(hints, tr)}>
                 {hints.items.length > 1 &&
                 hints.groups[0].spine === preview.spine
-                  ? "套内可选 " + hints.items.length + " 部"
+                  ? tr("套内可选 ") + hints.items.length + tr(" 部")
                   : hints.groups[0].label}
-                {" · 已看 " +
+                {tr(" · 已看 ") +
                   hints.groups[0].watched +
                   "/" +
                   hints.groups[0].total}
               </span>
             ) : (
               <span className="rail-date">
-                {latest ? "上次观看 " + stamp(latest.date) : "未看"}
+                {latest ? tr("上次观看 ") + tr(stamp(latest.date)) : tr("未看")}
               </span>
             )}
           </div>

@@ -1,3 +1,4 @@
+import { useText } from "./Language.jsx";
 import {
   createContext,
   useContext,
@@ -53,6 +54,7 @@ export function PlayerPreference({ children, notice }) {
 }
 
 export function MemberPlayers({ film }) {
+  const tr = useText();
   const { remember } = useContext(PlayerContext);
   const direct = playerLinks(film).filter((link) => link.action === "打开影片");
   if (!direct.length) return null;
@@ -62,9 +64,11 @@ export function MemberPlayers({ film }) {
         <a
           key={link.player}
           {...launchProps(link)}
-          aria-label={
-            "用 " + link.player + " 打开《" + (film.zh || film.title) + "》"
-          }
+          aria-label={tr(
+            "用 {0} 打开《{1}》",
+            link.player,
+            film.zh || film.title,
+          )}
           onClick={() => remember(link.player)}
         >
           <PlayCircle size={16} />
@@ -76,6 +80,7 @@ export function MemberPlayers({ film }) {
 }
 
 export function Player({ film }) {
+  const tr = useText();
   const { preferred, remember, notice } = useContext(PlayerContext);
   const links = playerLinks(film);
   const main = defaultLink(links, preferred);
@@ -115,12 +120,13 @@ export function Player({ film }) {
     const value = copyValue(link);
     const label = link.query ? "TMDB 编号" : "应用链接";
     const success = link.query
-      ? "已复制 " + value + "，请在 " + link.player + " 中粘贴搜索"
-      : "已复制应用链接";
+      ? tr("已复制 {0}，请在 {1} 中粘贴搜索", value, link.player)
+      : tr("已复制应用链接");
     try {
       await navigator.clipboard.writeText(value);
     } catch {
-      if (opening) notice("未能复制，请在 " + link.player + " 中搜索 " + value);
+      if (opening)
+        notice(tr("未能复制，请在 {0} 中搜索 {1}", link.player, value));
       else setFeedback({ value, label, copied: false });
       return;
     }
@@ -154,29 +160,29 @@ export function Player({ film }) {
         className="player-open"
         title={
           main.query
-            ? "复制 TMDB 编号 " +
+            ? tr("复制 TMDB 编号 ") +
               main.query +
-              " 并打开 " +
+              tr(" 并打开 ") +
               main.player +
-              "，请在应用中粘贴搜索"
+              tr("，请在应用中粘贴搜索")
             : undefined
         }
         onClick={() => launch(main)}
       >
         {search || main.query ? <MagnifyingGlass /> : <PlayCircle size={21} />}
         {main.query
-          ? "复制编号并打开 " + main.player
+          ? tr("复制编号并打开 ") + main.player
           : main.action === "定位单集"
-            ? "用 " + main.player + " 定位单集"
+            ? tr("用 {0} 定位单集", main.player)
             : search
-              ? "在 Rex 中搜索"
-              : "用 " + main.player + " 打开"}
+              ? tr("在 Rex 中搜索")
+              : tr("用 {0} 打开", main.player)}
       </a>
       <button
         type="button"
         popoverTarget={id}
-        aria-label="选择播放器和打开方式"
-        title="选择播放器和打开方式"
+        aria-label={tr("选择播放器和打开方式")}
+        title={tr("选择播放器和打开方式")}
       >
         <CaretDown size={16} />
       </button>
@@ -187,13 +193,13 @@ export function Player({ film }) {
         className="player-options"
         onToggle={position}
         role="group"
-        aria-label="打开方式"
+        aria-label={tr("打开方式")}
       >
         {links.map((link) => {
           const { player, action, href } = link;
           const copyLabel = link.query
-            ? "复制 " + player + " 的 TMDB 编号 " + link.query
-            : "复制 " + player + " " + action + "链接";
+            ? tr("复制 {0} 的 TMDB 编号 {1}", player, link.query)
+            : tr("复制 {0} {1}链接", player, tr(action));
           return (
             <div key={href} className="player-action">
               <a {...launchProps(link)} onClick={() => launch(link)}>
@@ -203,12 +209,12 @@ export function Player({ film }) {
                   <ArrowUpRight size={18} />
                 )}
                 <strong>{player}</strong>
-                <span>{action}</span>
+                <span>{tr(action)}</span>
               </a>
               <button
                 type="button"
-                title={copyLabel}
-                aria-label={copyLabel}
+                title={tr(copyLabel)}
+                aria-label={tr(copyLabel)}
                 onClick={() => copy(link)}
               >
                 {feedback?.copied && feedback.value === copyValue(link) ? (
@@ -223,9 +229,9 @@ export function Player({ film }) {
         <div className="player-tip" role="status">
           {!feedback ? (
             assisted ? (
-              assisted.player + "：在「影视」搜索中粘贴 " + assisted.query
+              assisted.player + tr("：在「影视」搜索中粘贴 ") + assisted.query
             ) : (
-              "打不开？点右侧图标复制应用链接"
+              tr("打不开？点右侧图标复制应用链接")
             )
           ) : feedback.copied ? (
             feedback.success
@@ -233,7 +239,7 @@ export function Player({ film }) {
             <input
               readOnly
               value={feedback.value}
-              aria-label={"请手动复制" + feedback.label}
+              aria-label={tr("请手动复制{0}", tr(feedback.label))}
               onFocus={(e) => e.target.select()}
               onClick={(e) => e.target.select()}
             />

@@ -1,3 +1,4 @@
+import { useText } from "./Language.jsx";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
@@ -19,14 +20,15 @@ import { CrossRanks } from "./Intersection.jsx";
 import "./director-room.css";
 
 export function DirectorLink({ people, open }) {
+  const tr = useText();
   const name = people.map((d) => d.name).join(" / ");
   return (
     <button
       className="director-link"
       onClick={open}
       aria-haspopup="dialog"
-      title={"导演放映室 · " + name}
-      aria-label={name + "，进入导演放映室"}
+      title={tr("导演放映室 · ") + name}
+      aria-label={name + tr("，进入导演放映室")}
     >
       <span>{name}</span>
       <ArrowUpRight size={14} />
@@ -78,6 +80,7 @@ function catalogue(groups, collection) {
 }
 
 function RoomSearch({ rooms, credits, select, current }) {
+  const tr = useText();
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(24);
   const term = normalize(query);
@@ -97,8 +100,8 @@ function RoomSearch({ rooms, credits, select, current }) {
         <input
           type="search"
           autoFocus
-          aria-label="搜索导演或片名"
-          placeholder="输入导演名或片名"
+          aria-label={tr("搜索导演或片名")}
+          placeholder={tr("输入导演名或片名")}
           value={query}
           onInput={(e) => {
             setQuery(e.currentTarget.value);
@@ -117,7 +120,7 @@ function RoomSearch({ rooms, credits, select, current }) {
       </label>
       {!term && credits.length > 1 && (
         <div className="room-credits">
-          本片导演
+          {tr("本片导演")}
           {credits.map((d) => (
             <button key={d.id} onClick={() => select(d)}>
               {d.name}
@@ -128,12 +131,12 @@ function RoomSearch({ rooms, credits, select, current }) {
       <div className="room-search-count" role="status">
         {term
           ? results.length
-            ? "找到 " + results.length + " 位导演"
-            : "没有匹配的导演，试试其他名字或片名。"
-          : "全部导演 · " +
+            ? tr("找到 ") + results.length + tr(" 位导演")
+            : tr("没有匹配的导演，试试其他名字或片名。")
+          : tr("全部导演 · ") +
             rooms.length +
-            " 位" +
-            (rooms[0]?.watched ? "　最近看过的排在前面" : "")}
+            tr(" 位") +
+            (rooms[0]?.watched ? tr("　最近看过的排在前面") : "")}
       </div>
       <div className="room-choices">
         {results.slice(0, limit).map((room) => (
@@ -148,8 +151,8 @@ function RoomSearch({ rooms, credits, select, current }) {
               <small lang="en">{alternateName(room)}</small>
             </span>
             <small>
-              {room.watched ? "已看 " + room.watched + " / " : ""}
-              {room.works.length} 部
+              {room.watched ? tr("已看 ") + room.watched + " / " : ""}
+              {room.works.length} {tr("部")}
             </small>
             <CaretRight size={15} />
           </button>
@@ -157,7 +160,7 @@ function RoomSearch({ rooms, credits, select, current }) {
       </div>
       {results.length > limit && (
         <button className="room-more" onClick={() => setLimit(limit + 36)}>
-          查看更多导演
+          {tr("查看更多导演")}
         </button>
       )}
     </div>
@@ -167,6 +170,7 @@ function RoomSearch({ rooms, credits, select, current }) {
 const picture = (film) => film.poll?.still ?? backdrop(film);
 
 export function DirectorRoom({ directors, film, collection, choose, close }) {
+  const tr = useText();
   const ref = useRef(null);
   const switcher = useRef(null);
   const credits = directors.byFilm.get(filmKey(film)) ?? [];
@@ -193,7 +197,7 @@ export function DirectorRoom({ directors, film, collection, choose, close }) {
   return (
     <dialog
       className="director-room"
-      aria-label="导演放映室"
+      aria-label={tr("导演放映室")}
       ref={ref}
       onCancel={(e) => {
         e.preventDefault();
@@ -206,7 +210,7 @@ export function DirectorRoom({ directors, film, collection, choose, close }) {
       <div className="room-wrap">
         <div className="room-top">
           <FilmSlate size={23} />
-          <strong>导演放映室</strong>
+          <strong>{tr("导演放映室")}</strong>
           {current && !picking && (
             <span className="room-running">{current.name}</span>
           )}
@@ -218,11 +222,11 @@ export function DirectorRoom({ directors, film, collection, choose, close }) {
             >
               {picking ? (
                 <>
-                  <ArrowLeft size={17} /> 返回作品
+                  <ArrowLeft size={17} /> {tr("返回作品")}
                 </>
               ) : (
                 <>
-                  <MagnifyingGlass size={17} /> 换位导演
+                  <MagnifyingGlass size={17} /> {tr("换位导演")}
                 </>
               )}
             </button>
@@ -230,7 +234,7 @@ export function DirectorRoom({ directors, film, collection, choose, close }) {
           <button
             className="room-close"
             onClick={close}
-            aria-label="关闭导演放映室"
+            aria-label={tr("关闭导演放映室")}
           >
             <X size={23} />
           </button>
@@ -267,6 +271,7 @@ export function DirectorRoom({ directors, film, collection, choose, close }) {
 }
 
 function Programme({ room, start, choose }) {
+  const tr = useText();
   const programme = useRef(null);
   const timer = useRef();
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -331,9 +336,9 @@ function Programme({ room, start, choose }) {
           )}
           <span
             className="room-scope"
-            title="CC、BFI 双榜与 TSPDT 合并去重，不是导演的完整作品年表"
+            title={tr("CC、BFI 双榜与 TSPDT 合并去重，不是导演的完整作品年表")}
           >
-            四榜合计收录 {total} 部
+            {tr("四榜合计收录")} {total} {tr("部")}
           </span>
         </div>
         <h2
@@ -348,8 +353,13 @@ function Programme({ room, start, choose }) {
           </div>
         )}
         <div className="room-stats">
-          已看 <b>{watched}</b> / {total} 部
-          {times > watched && <span> · 共看 {times} 次</span>}
+          {tr("已看")} <b>{watched}</b> / {total} {tr("部")}
+          {times > watched && (
+            <span>
+              {" "}
+              {tr("· 共看")} {times} {tr("次")}
+            </span>
+          )}
         </div>
         <div className="room-strip" aria-hidden="true">
           {works.map((work) => (
@@ -363,7 +373,7 @@ function Programme({ room, start, choose }) {
         {src && <span className="room-caption">《{label(scene)}》</span>}
       </div>
       <div className="room-bar">
-        <div className="room-filter" role="group" aria-label="观看状态">
+        <div className="room-filter" role="group" aria-label={tr("观看状态")}>
           {Object.entries(counts).map(([name, count]) => (
             <button
               key={name}
@@ -371,7 +381,7 @@ function Programme({ room, start, choose }) {
               aria-pressed={filter === name}
               onClick={() => setFilter(name)}
             >
-              {name} <span>{count}</span>
+              {tr(name)} <span>{count}</span>
             </button>
           ))}
         </div>
@@ -380,10 +390,13 @@ function Programme({ room, start, choose }) {
             className="room-sort"
             onClick={() => setReverse(!reverse)}
             aria-label={
-              reverse ? "上映年份降序，切换为升序" : "上映年份升序，切换为降序"
+              reverse
+                ? tr("上映年份降序，切换为升序")
+                : tr("上映年份升序，切换为降序")
             }
           >
-            <span>上映</span>年份
+            <span>{tr("上映")}</span>
+            {tr("年份")}
             {reverse ? <ArrowDown size={17} /> : <ArrowUp size={17} />}
           </button>
         )}
@@ -422,17 +435,17 @@ function Programme({ room, start, choose }) {
                 {entry ? (
                   <>
                     <span>
-                      <CheckCircle size={15} weight="fill" /> 已看
-                      {entries.length > 1 && " " + entries.length + " 次"}
+                      <CheckCircle size={15} weight="fill" /> {tr("已看")}
+                      {entries.length > 1 && " " + entries.length + tr(" 次")}
                     </span>
                     {entry.date && (
-                      <time dateTime={entry.date}>{stamp(entry.date)}</time>
+                      <time dateTime={entry.date}>{tr(stamp(entry.date))}</time>
                     )}
                   </>
                 ) : wished ? (
-                  <span className="room-wanted">想看</span>
+                  <span className="room-wanted">{tr("想看")}</span>
                 ) : (
-                  "未看"
+                  tr("未看")
                 )}
               </span>
               <CaretRight size={16} />
@@ -442,11 +455,13 @@ function Programme({ room, start, choose }) {
         {!visible.length && (
           <div className="room-empty">
             {filter === "想看"
-              ? "还没有标记想看的作品。"
+              ? tr("还没有标记想看的作品。")
               : filter === "未看"
-                ? "收录的作品都看过了。"
-                : "这里还没有你的观看记录。"}
-            <button onClick={() => setFilter("全部")}>查看全部作品</button>
+                ? tr("收录的作品都看过了。")
+                : tr("这里还没有你的观看记录。")}
+            <button onClick={() => setFilter("全部")}>
+              {tr("查看全部作品")}
+            </button>
           </div>
         )}
       </div>

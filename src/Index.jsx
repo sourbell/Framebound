@@ -1,3 +1,4 @@
+import { useText } from "./Language.jsx";
 import {
   memo,
   useEffect,
@@ -37,6 +38,7 @@ import "./poster-wall.css";
 const layoutKey = "afterimage.v1.catalogLayout";
 
 function PosterRatings({ info, sort }) {
+  const tr = useText();
   if (!snapshots.imdb && !snapshots.douban) return null;
   return (
     <span className="poster-ratings">
@@ -47,7 +49,7 @@ function PosterRatings({ info, sort }) {
       )}
       {snapshots.douban && (
         <span className={sort === "douban" ? "sorted" : undefined}>
-          豆瓣 <strong>{info.douban?.toFixed(1) ?? "—"}</strong>
+          {tr("豆瓣")} <strong>{info.douban?.toFixed(1) ?? "—"}</strong>
         </span>
       )}
     </span>
@@ -65,27 +67,29 @@ const CatalogueItem = memo(function CatalogueItem({
   choose,
   query,
 }) {
+  const tr = useText();
   const view = () => viewRow(choose, row, query);
   const { film: f, entry: watched, wished, count, score, latest } = row;
-  const progressLabel = count && "套内 " + count + "/" + f.program.length;
+  const progressLabel = count && tr("套内 ") + count + "/" + f.program.length;
   const hits = row.candidates || [];
   const ranks = row.locations && (
     <CrossRanks locations={row.locations} film={f} poll={poll} />
   );
   const reference = poll
     ? rankLabel(f.poll)
-    : (f.memberKey ? "套内 " : "") + "#" + pad(f.spine ?? f.parentSpine);
+    : (f.memberKey ? tr("套内 ") : "") + "#" + pad(f.spine ?? f.parentSpine);
 
   const badge =
     !wall && isRating(sort) ? (
       <span className="sort-score">
-        {sort === "imdb" ? "IMDb" : "豆瓣"}{" "}
+        {sort === "imdb" ? "IMDb" : tr("豆瓣")}{" "}
         <strong>{score?.toFixed(1) ?? "—"}</strong>
       </span>
     ) : null;
   const match = hits.length > 0 && (
     <span className="program-match">
-      收录《{label(hits[0])}》{hits.length > 1 && "等 " + hits.length + " 部"}
+      {tr("收录《")}
+      {label(hits[0])}》{hits.length > 1 && tr("等 ") + hits.length + tr(" 部")}
     </span>
   );
   if (wall)
@@ -100,11 +104,11 @@ const CatalogueItem = memo(function CatalogueItem({
           f.title,
           f.zh,
           f.director,
-          ...(info?.countries || []),
-          ...(info?.genres || []),
-          info?.imdb != null && "IMDb 评分 " + info.imdb.toFixed(1),
-          info?.douban != null && "豆瓣评分 " + info.douban.toFixed(1),
-          watched && "观看日期：" + stamp(watched.date),
+          ...(info?.countries || []).map((c) => tr(c)),
+          ...(info?.genres || []).map((g) => tr(g)),
+          info?.imdb != null && tr("IMDb 评分 ") + info.imdb.toFixed(1),
+          info?.douban != null && tr("豆瓣评分 ") + info.douban.toFixed(1),
+          watched && tr("观看日期：") + tr(stamp(watched.date)),
         ]
           .filter(Boolean)
           .join(" · ")}
@@ -112,20 +116,20 @@ const CatalogueItem = memo(function CatalogueItem({
         <Thumbnail key="cover" film={f} />
         <span className="poster-meta">
           <span>
-            {reference}
+            {tr(reference)}
             {f.program
-              ? " · 套装 " + f.program.length + " 部"
+              ? tr(" · 套装 ") + f.program.length + tr(" 部")
               : f.year && " · " + (f.poll?.yearLabel ?? f.poll?.year ?? f.year)}
           </span>
           {watched ? (
             <span className="poster-seen">
               <CheckCircle size={15} weight="fill" />
-              已看
+              {tr("已看")}
             </span>
           ) : count ? (
             <span className="poster-seen">{progressLabel}</span>
           ) : wished ? (
-            <span>想看</span>
+            <span>{tr("想看")}</span>
           ) : null}
         </span>
         <span className="poster-title" lang="en">
@@ -135,12 +139,12 @@ const CatalogueItem = memo(function CatalogueItem({
         {ranks}
         {!ranks && poll && f.poll.cc && (
           <span className="poll-edition">
-            {f.spine ? "CC #" + pad(f.spine) : "CC 套内"}
+            {f.spine ? "CC #" + pad(f.spine) : tr("CC 套内")}
           </span>
         )}
         {info && <PosterRatings info={info} sort={sort} />}
         {sort === "watched" && latest && (
-          <span className="sort-score">{stamp(latest)}</span>
+          <span className="sort-score">{tr(stamp(latest))}</span>
         )}
         {match}
       </button>
@@ -163,7 +167,8 @@ const CatalogueItem = memo(function CatalogueItem({
       onClick={view}
     >
       <span className="num">
-        {f.memberKey && <small>套内</small>}#{pad(f.spine ?? f.parentSpine)}
+        {f.memberKey && <small>{tr("套内")}</small>}#
+        {pad(f.spine ?? f.parentSpine)}
       </span>
       <Thumbnail key="cover" film={f} />
       <span className="names">
@@ -175,14 +180,16 @@ const CatalogueItem = memo(function CatalogueItem({
             {f.year}
           </span>
           {f.program && (
-            <span className="set-tag">套装 · {f.program.length} 部</span>
+            <span className="set-tag">
+              {tr("套装 ·")} {f.program.length} {tr("部")}
+            </span>
           )}
         </span>
         {match}
         {ranks}
       </span>
       <span className="director">
-        {f.director || info?.countries[0] || "—"}
+        {f.director || tr(info?.countries[0]) || "—"}
       </span>
       <span className="year">{f.year || "—"}</span>
       {badge}
@@ -192,16 +199,16 @@ const CatalogueItem = memo(function CatalogueItem({
         ) : watched ? (
           <>
             <Circle size={10} weight="fill" />
-            {stamp(watched.date)}
+            {tr(stamp(watched.date))}
           </>
         ) : count ? (
           progressLabel
         ) : wished ? (
-          "想看"
+          tr("想看")
         ) : f.program ? (
-          "查看片单"
+          tr("查看片单")
         ) : (
-          "未看"
+          tr("未看")
         )}
       </span>
       <CaretRight className="more" weight="light" size={22} />
@@ -233,6 +240,7 @@ export const FilmIndex = memo(function FilmIndex({
   search,
   dismiss,
 }) {
+  const tr = useText();
   const { records } = collection;
   const { poll } = index;
   const model = useMemo(() => makeCatalogue(catalog, index), [catalog, index]);
@@ -432,7 +440,7 @@ export const FilmIndex = memo(function FilmIndex({
   return (
     <section
       className={poll ? "catalog poll-catalog" : "catalog"}
-      aria-label={poll ? "完整排名" : "影片目录"}
+      aria-label={poll ? tr("完整排名") : tr("影片目录")}
     >
       <div className="index-tools" ref={bar}>
         {search && (
@@ -442,10 +450,10 @@ export const FilmIndex = memo(function FilmIndex({
               type="search"
               placeholder={
                 poll
-                  ? "片名、导演、名次或 CC 编号（如 #147）"
-                  : "搜索片名、套装内影片、导演或 Spine 编号"
+                  ? tr("片名、导演、名次或 CC 编号（如 #147）")
+                  : tr("搜索片名、套装内影片、导演或 Spine 编号")
               }
-              aria-label={poll ? "搜索榜单" : "搜索片目"}
+              aria-label={poll ? tr("搜索榜单") : tr("搜索片目")}
               ref={input}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -465,9 +473,9 @@ export const FilmIndex = memo(function FilmIndex({
               }}
             />
             <span>
-              {rows.length} {state === "套装" ? "套" : "部"}
+              {rows.length} {state === "套装" ? tr("套") : tr("部")}
             </span>
-            <button aria-label="关闭搜索" onClick={dismiss}>
+            <button aria-label={tr("关闭搜索")} onClick={dismiss}>
               <X />
             </button>
           </div>
@@ -496,38 +504,42 @@ export const FilmIndex = memo(function FilmIndex({
           reorder={(sort, desc) => setOrder({ sort, desc })}
           heading={
             <>
-              <h2>{poll ? "完整排名" : "全部片目"}</h2>
+              <h2>{poll ? tr("完整排名") : tr("全部片目")}</h2>
               <button
                 className="wall-start"
                 disabled={!start}
                 onClick={fromStart}
-                title="从头浏览当前结果"
-                aria-label="从头浏览当前结果"
+                title={tr("从头浏览当前结果")}
+                aria-label={tr("从头浏览当前结果")}
               >
                 <ArrowLineUp size={17} />
-                <span>从头浏览</span>
+                <span>{tr("从头浏览")}</span>
               </button>
             </>
           }
           layout={
-            <div className="layout-switch" role="group" aria-label="片目视图">
+            <div
+              className="layout-switch"
+              role="group"
+              aria-label={tr("片目视图")}
+            >
               <button
                 aria-pressed={!wall}
-                aria-label="列表"
-                title="列表"
+                aria-label={tr("列表")}
+                title={tr("列表")}
                 onClick={() => switchLayout("list")}
               >
                 <List size={19} />
-                <span>列表</span>
+                <span>{tr("列表")}</span>
               </button>
               <button
                 aria-pressed={wall}
-                aria-label="海报墙"
-                title="海报墙"
+                aria-label={tr("海报墙")}
+                title={tr("海报墙")}
                 onClick={() => switchLayout("wall")}
               >
                 <SquaresFour size={19} />
-                <span>海报墙</span>
+                <span>{tr("海报墙")}</span>
               </button>
             </div>
           }
@@ -554,11 +566,13 @@ export const FilmIndex = memo(function FilmIndex({
       {!rows.length && (
         <div className="empty">
           {search && query
-            ? "没找到匹配的影片"
+            ? tr("没找到匹配的影片")
             : state === "想看"
-              ? "选中一部未看的电影，点「想看」就会留在这里。"
-              : "这个筛选下还没有影片。"}
-          <button onClick={reset}>{poll ? "清空筛选" : "查看全部片目"}</button>
+              ? tr("选中一部未看的电影，点「想看」就会留在这里。")
+              : tr("这个筛选下还没有影片。")}
+          <button onClick={reset}>
+            {poll ? tr("清空筛选") : tr("查看全部片目")}
+          </button>
         </div>
       )}
       {paged && end < rows.length && (
@@ -566,7 +580,7 @@ export const FilmIndex = memo(function FilmIndex({
           className="load"
           onClick={() => setPage({ start, limit: limit + 50 })}
         >
-          继续浏览　{end.toLocaleString("en-US")} /{" "}
+          {tr("继续浏览")}　{end.toLocaleString("en-US")} /{" "}
           {rows.length.toLocaleString("en-US")} <CaretDown />
         </button>
       )}
@@ -577,8 +591,8 @@ export const FilmIndex = memo(function FilmIndex({
           </a>
           <span>
             {poll.brand === "TSPDT"
-              ? "2026 年 · 第 21 版　排名与影片年份以 TSPDT 原榜为准。"
-              : "「=」表示并列名次，排名和年份以 BFI 原榜为准。"}
+              ? tr("2026 年 · 第 21 版　排名与影片年份以 TSPDT 原榜为准。")
+              : tr("「=」表示并列名次，排名和年份以 BFI 原榜为准。")}
           </span>
         </div>
       )}

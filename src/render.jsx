@@ -1,6 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.jsx";
+import { LanguageProvider } from "./LanguageProvider.jsx";
 import { bridge } from "./runtime.js";
 import "./app-styles.js";
 
@@ -14,6 +15,8 @@ if (bridge && window.top !== window && !document.hasFocus()) {
 
 createRoot(root).render(
   <React.StrictMode>
-    <App />
+    <LanguageProvider>
+      <App />
+    </LanguageProvider>
   </React.StrictMode>,
 );

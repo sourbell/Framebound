@@ -2,11 +2,12 @@ import { mark, review } from "./douban-mark.js";
 import { addImprint } from "./imprint.js";
 import { parseListPage } from "./list-page.js";
 import { listReader } from "./read-lists.js";
+import { brandNames } from "./language.js";
 
 const origin = "https://movie.douban.com";
 
 // Run at document-start so a redirect on Douban's 404 page can't take over.
-export function routeDouban(name, mount) {
+export function routeDouban(name, mount, listenForLanguage) {
   const route = "/framebound";
   if (location.origin !== origin || window.top !== window) return;
 
@@ -38,10 +39,19 @@ export function routeDouban(name, mount) {
       item.append(link);
       if (market) market.after(item);
       else target.append(item);
+      return link;
     };
     const decorate = () => {
-      addLink();
-      addImprint();
+      const link = addLink();
+      const imprint = addImprint();
+      if (link || imprint)
+        listenForLanguage?.((locale) => {
+          if (link) {
+            link.textContent = brandNames[locale];
+            link.lang = locale;
+          }
+          imprint?.(locale);
+        });
     };
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", decorate, { once: true });

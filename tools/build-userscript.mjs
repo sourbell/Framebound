@@ -8,6 +8,7 @@ import { bundleScript } from "./build-douban.mjs";
 const path = (name) => fileURLToPath(new URL("../" + name, import.meta.url));
 const read = (name) => readFile(path(name), "utf8");
 const manifest = JSON.parse(await read("public/manifest.json"));
+const messages = JSON.parse(await read("public/_locales/zh_CN/messages.json"));
 const repo = "https://github.com/sourbell/Framebound";
 const raw =
   "https://raw.githubusercontent.com/sourbell/Framebound/main/userscript";
@@ -16,7 +17,7 @@ const meta = [
   "// @name         " + manifest.name,
   "// @namespace    " + repo,
   "// @version      " + manifest.version,
-  "// @description  " + manifest.description,
+  "// @description  " + messages.description.message,
   "// @author       sourbell",
   "// @homepageURL  " + repo,
   "// @supportURL   " + repo + "/issues",

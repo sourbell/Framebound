@@ -1,3 +1,4 @@
+import { useText } from "./Language.jsx";
 import { memo, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -69,6 +70,7 @@ export const Sleeve = memo(function Sleeve({ film }) {
 });
 
 function CaseBack({ film, entries, collection, rewatchSlip, wished, flipped }) {
+  const tr = useText();
   const first = entries.findLast((e) => e.date || e.undatedFirst);
   const note = entries.find((e) => e.note?.trim());
   const locations = filmLocations(film).filter((r) => r.target != null);
@@ -89,42 +91,43 @@ function CaseBack({ film, entries, collection, rewatchSlip, wished, flipped }) {
         {count ? (
           <>
             <span>
-              {film.program ? "整套初看" : "初看"}{" "}
-              <time>{stamp(first?.date)}</time>
+              {film.program ? tr("整套初看") : tr("初看")}{" "}
+              <time>{tr(stamp(first?.date))}</time>
             </span>
             <span>
-              <b>{count}</b> 次
+              <b>{count}</b> {tr("次")}
             </span>
           </>
         ) : film.program ? (
           <span>
-            套内已看 {viewed} / {film.program.length} 部
+            {tr("套内已看")} {viewed} / {film.program.length} {tr("部")}
           </span>
         ) : (
-          <span>{wished ? "已加入想看" : "未看"}</span>
+          <span>{wished ? tr("已加入想看") : tr("未看")}</span>
         )}
       </span>
       <span className="case-excerpts">
         {note ? (
           <span className="case-note">
             <small>
-              最近札记{note.date && count > 1 && " · " + stamp(note.date)}
+              {tr("最近札记")}
+              {note.date && count > 1 && " · " + stamp(note.date)}
             </small>
             <span title={note.note}>{note.note}</span>
           </span>
         ) : (
           !rewatchSlip && (
             <span className="case-note">
-              <small>{film.program ? "套装" : "导演"}</small>
+              <small>{film.program ? tr("套装") : tr("导演")}</small>
               <span>
                 {film.program
                   ? count
-                    ? "套内单片已看 " +
+                    ? tr("套内单片已看 ") +
                       viewed +
                       " / " +
                       film.program.length +
-                      " 部"
-                    : "暂无整套观看记录"
+                      tr(" 部")
+                    : tr("暂无整套观看记录")
                   : film.director}
               </span>
             </span>
@@ -134,7 +137,7 @@ function CaseBack({ film, entries, collection, rewatchSlip, wished, flipped }) {
           <span className="case-note case-slip">
             <small>
               <BookmarkSimple weight="fill" size={12} />
-              重看夹笺
+              {tr("重看夹笺")}
             </small>
             <span title={rewatchSlip}>{rewatchSlip}</span>
           </span>
@@ -158,6 +161,7 @@ export function PulledCase({
   rewatchSlip,
   wished,
 }) {
+  const tr = useText();
   const target = useRef(null);
   const moving = useRef(null);
   const [flipped, setFlipped] = useState(false);
@@ -257,13 +261,13 @@ export function PulledCase({
     <aside
       className="edition"
       ref={target}
-      aria-label="抽出的碟盒"
+      aria-label={tr("抽出的碟盒")}
       data-face={flipped ? "back" : "front"}
     >
       <button
         className="case-hit"
         onClick={() => open("film")}
-        aria-label={label(film) + " · 查看影片与个人记录"}
+        aria-label={label(film) + tr(" · 查看影片与个人记录")}
         aria-describedby={flipped ? "sleeve-record" : undefined}
       >
         <span
@@ -278,8 +282,8 @@ export function PulledCase({
                 <span className="case-letterpress">
                   <small>
                     {film.poll
-                      ? rankLabel(film.poll)
-                      : "帧藏　/　" + pad(film.spine)}
+                      ? tr(rankLabel(film.poll))
+                      : tr("帧藏　/　") + pad(film.spine)}
                   </small>
                   <b>{film.title}</b>
                   <small>{film.poll?.year ?? film.year}</small>
@@ -289,7 +293,7 @@ export function PulledCase({
                 <img
                   src={src}
                   referrerPolicy="no-referrer"
-                  alt={kind}
+                  alt={tr(kind)}
                   onLoad={() => setLoaded(true)}
                   onError={() => setSrc(src === local ? undefined : local)}
                   className={loaded ? "ready" : ""}
@@ -303,33 +307,33 @@ export function PulledCase({
         </span>
         <span className="case-caption">
           {flipped
-            ? "私人藏卡"
+            ? tr("私人藏卡")
             : loaded
-              ? kind
+              ? tr(kind)
               : film.poll
-                ? "榜单题签"
-                : "编号题签"}
+                ? tr("榜单题签")
+                : tr("编号题签")}
           <span>
-            影片与记录 <ArrowRight size={15} />
+            {tr("影片与记录")} <ArrowRight size={15} />
           </span>
         </span>
       </button>
       <button
         className="case-flip"
-        aria-label="翻转碟盒"
+        aria-label={tr("翻转碟盒")}
         aria-pressed={flipped}
         aria-keyshortcuts="F"
-        title={flipped ? "翻回封面 · F" : "翻到背面，查看私人藏卡 · F"}
+        title={flipped ? tr("翻回封面 · F") : tr("翻到背面，查看私人藏卡 · F")}
         onClick={flip}
       >
         <ArrowsClockwise size={17} />
-        <span>{flipped ? "封面" : "翻面"}</span>
+        <span>{flipped ? tr("封面") : tr("翻面")}</span>
       </button>
       <button
         className="case-return"
         onClick={dismiss}
-        aria-label="收回碟盒"
-        title="收回碟盒 · Esc"
+        aria-label={tr("收回碟盒")}
+        title={tr("收回碟盒 · Esc")}
       >
         <X size={18} />
       </button>

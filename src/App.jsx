@@ -1,3 +1,4 @@
+import { useText, LanguageMenu } from "./Language.jsx";
 import { useCallback, useEffect, useState, useRef, useMemo } from "react";
 import {
   ArrowUpRight,
@@ -70,6 +71,7 @@ const icons = { weight: "light", size: 20 };
 const reduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function Wordmark() {
+  const tr = useText();
   // The userscript embeds the same PNG as a data URL in its favicon.
   const icon =
     document.querySelector('link[rel="icon"]')?.href ?? "/art/icon.png";
@@ -78,7 +80,7 @@ export function Wordmark() {
       <span className="wordmark-icon">
         <img src={icon} alt="" draggable="false" />
       </span>
-      <span>帧藏</span>
+      <span>{tr("帧藏")}</span>
       <span lang="en">Framebound</span>
     </strong>
   );
@@ -94,6 +96,7 @@ function storage(k, fallback) {
 }
 
 export function App({ family }) {
+  const tr = useText();
   const [catalog, setCatalog] = useState(null);
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -113,13 +116,13 @@ export function App({ family }) {
   if (error)
     return (
       <div className="empty">
-        目录暂时无法加载。
-        <button onClick={() => location.reload()}>重试</button>
+        {tr("目录暂时无法加载。")}
+        <button onClick={() => location.reload()}>{tr("重试")}</button>
       </div>
     );
   if (!catalog)
     return (
-      <div className="loading" aria-label="正在打开图谱">
+      <div className="loading" aria-label={tr("正在打开图谱")}>
         <Wordmark />
       </div>
     );
@@ -131,6 +134,7 @@ export function App({ family }) {
 }
 
 function Collection({ catalog, family }) {
+  const tr = useText();
   const ccIndex = useMemo(() => indexCatalog(catalog), [catalog]);
   const directors = useMemo(() => directorIndex(ccIndex), [ccIndex]);
   const [launch] = useState(() => {
@@ -639,7 +643,7 @@ function Collection({ catalog, family }) {
         unwish: "已取消想看",
         collect: "已看过",
       }[job.interest];
-      notice("《" + job.title + "》帧藏与豆瓣均" + action);
+      notice(tr("《{0}》帧藏与豆瓣均{1}", job.title, tr(action)));
     } catch (error) {
       setMarkStatus({
         job,
@@ -772,7 +776,7 @@ function Collection({ catalog, family }) {
     }
     if (series) {
       setPanel(null);
-      notice("剧集书架已更新，已看过 " + seriesLibrary(value).count + " 部剧");
+      notice(tr("剧集书架已更新，已看过 {0} 部剧", seriesLibrary(value).count));
       return true;
     }
     const result = library(value, index);
@@ -787,10 +791,11 @@ function Collection({ catalog, family }) {
       mode === "demo"
         ? "已回到示例数据"
         : poll
-          ? "我的片库已更新，榜单已看 " +
-            (result.history.size + result.memberHistory.size) +
-            " 部"
-          : "我的片库已更新，覆盖 " + result.history.size + " 个 Spine",
+          ? tr(
+              "我的片库已更新，榜单已看 {0} 部",
+              result.history.size + result.memberHistory.size,
+            )
+          : tr("我的片库已更新，覆盖 {0} 个 Spine", result.history.size),
     );
     return true;
   }
@@ -809,7 +814,7 @@ function Collection({ catalog, family }) {
   const personal = profile === "personal";
   const feedback = message ? (
     <div role="status" className="toast">
-      {message}
+      {tr(message)}
     </div>
   ) : (
     markStatus && (
@@ -865,6 +870,10 @@ function Collection({ catalog, family }) {
         ) : series ? (
           <SeriesShelf
             family={family}
+            filmIndex={directors.index}
+            films={allLibrary}
+            locateArchive={locateArchive}
+            saveType={setSubjectType}
             brand={<Wordmark />}
             reviewApi={
               installed && personal && bridge?.readReview && bridge?.writeReview
@@ -896,45 +905,48 @@ function Collection({ catalog, family }) {
               className={journey || browsing ? "solid" : raised ? "raised" : ""}
             >
               <div className="brand">
-                <button onClick={home} aria-label="帧藏 · Framebound 首页">
+                <button
+                  onClick={home}
+                  aria-label={tr("帧藏 · Framebound 首页")}
+                >
                   <Wordmark />
                 </button>
                 <CollectionPicker source={source} change={switchSource} />
               </div>
-              <nav aria-label="主导航">
+              <nav aria-label={tr("主导航")}>
                 <button
                   className="tab"
                   aria-pressed={!journey && !panel && !browsing}
                   onClick={home}
                 >
-                  {poll ? poll.name : "收藏图谱"}
+                  {poll ? tr(poll.name) : tr("收藏图谱")}
                 </button>
                 <button
                   className="tab"
                   aria-pressed={!journey && !panel && browsing}
                   onClick={() => browse()}
                 >
-                  {poll ? "完整排名" : "全部片目"}
+                  {poll ? tr("完整排名") : tr("全部片目")}
                 </button>
                 <button
                   className="tab"
                   aria-pressed={journey}
                   onClick={showJourney}
                 >
-                  观影历程
+                  {tr("观影历程")}
                 </button>
                 <button
                   className="tab archive-trigger"
                   onClick={() => enterArchive()}
                 >
-                  我的收藏
+                  {tr("我的收藏")}
                 </button>
               </nav>
               <div className="tools">
                 <button
                   onClick={() => browse(true)}
-                  aria-label="搜索"
-                  title="搜索片目  /"
+                  aria-label={tr("搜索")}
+                  title={tr("搜索片目  /")}
                 >
                   <MagnifyingGlass size={25} />
                 </button>
@@ -944,33 +956,34 @@ function Collection({ catalog, family }) {
                 />
                 <button
                   className="room-trigger"
-                  aria-label="导演放映室"
+                  aria-label={tr("导演放映室")}
                   aria-haspopup="dialog"
-                  title="导演放映室 · 查看四份片单收录的导演作品"
+                  title={tr("导演放映室 · 查看四份片单收录的导演作品")}
                   onClick={() => showDirector(film)}
                 >
                   <FilmSlate size={23} />
-                  <span>导演放映室</span>
+                  <span>{tr("导演放映室")}</span>
                 </button>
                 <button
                   onClick={() => open("tonight")}
                   className="tonight-trigger"
-                  aria-label="今晚看什么"
+                  aria-label={tr("今晚看什么")}
                   aria-haspopup="dialog"
-                  title="随机推荐一部未看电影，也可按范围和片长筛选"
+                  title={tr("随机推荐一部未看电影，也可按范围和片长筛选")}
                 >
                   <MoonStars size={23} />
-                  <span>今晚看什么</span>
+                  <span>{tr("今晚看什么")}</span>
                 </button>
+                <LanguageMenu />
                 {family ? (
                   family.trigger(() => open("data"))
                 ) : (
                   <a
                     href="https://movie.douban.com/"
                     {...external}
-                    aria-label="返回豆瓣"
+                    aria-label={tr("返回豆瓣")}
                   >
-                    <span>返回豆瓣</span>
+                    <span>{tr("返回豆瓣")}</span>
                     <ArrowUpRight size={17} />
                   </a>
                 )}
@@ -1105,15 +1118,16 @@ function Collection({ catalog, family }) {
             key={panel.view + filmKey(panelFilm)}
             title={
               panel.view === "tonight"
-                ? "今晚看什么"
+                ? tr("今晚看什么")
                 : panel.view === "data"
-                  ? "我的数据"
+                  ? tr("我的数据")
                   : label(panelFilm)
             }
             source={source}
             busy={reviewBusy}
             returnTo={
-              panel.roomFilm && (anniversary ? "那年的今天" : "导演放映室")
+              panel.roomFilm &&
+              (anniversary ? tr("那年的今天") : tr("导演放映室"))
             }
             locate={panel.view === "film" ? switchSource : undefined}
             close={cancel}
@@ -1173,7 +1187,9 @@ function Collection({ catalog, family }) {
                         onChange={(markDouban) =>
                           commit({ ...data, markDouban })
                         }
-                        hint="默认用于新增、取消想看和记录初看。新标记仅自己可见，不补传历史。"
+                        hint={tr(
+                          "默认用于新增、取消想看和记录初看。新标记仅自己可见，不补传历史。",
+                        )}
                       />
                     )
                   }
@@ -1230,12 +1246,12 @@ function Collection({ catalog, family }) {
                       hint={
                         (panel.sync ?? syncEnabled)
                           ? data.account +
-                            " · 仅自己可见。观看日期和札记只留在帧藏。"
-                          : "这次只保存到帧藏。"
+                            tr(" · 仅自己可见。观看日期和札记只留在帧藏。")
+                          : tr("这次只保存到帧藏。")
                       }
                     />
                   ) : (
-                    <p className="hint">{unavailable}</p>
+                    <p className="hint">{tr(unavailable)}</p>
                   ))
                 }
               />

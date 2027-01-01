@@ -146,7 +146,7 @@
     display: none;
   }
   .intersection-base::before {
-    content: "当前";
+    content: var(--current-label, "当前");
     color: var(--muted);
     font-weight: 400;
   }

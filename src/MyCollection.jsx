@@ -1,3 +1,4 @@
+import { useText, LanguageMenu } from "./Language.jsx";
 import {
   useDeferredValue,
   useEffect,
@@ -47,6 +48,7 @@ const memberships = {
 const pageSize = 48;
 const number = (n) => n.toLocaleString("en-US");
 export function Cover({ item, custom, fill }) {
+  const tr = useText();
   const { title, poster, film, show, season } = item;
   if (show && !custom)
     return (
@@ -68,7 +70,7 @@ export function Cover({ item, custom, fill }) {
       >
         <span>{item.year ?? "FRAMEBOUND"}</span>
         <b>{title}</b>
-        <span>{kinds[item.kind]}</span>
+        <span>{tr(kinds[item.kind])}</span>
       </span>
       <Artwork
         kind="cover"
@@ -82,6 +84,7 @@ export function Cover({ item, custom, fill }) {
 }
 
 function Summary({ rows, demo, cloud }) {
+  const tr = useText();
   const counts = { watched: 0, wish: 0, watching: 0 };
   let synced = 0;
   for (const row of rows) {
@@ -91,25 +94,26 @@ function Summary({ rows, demo, cloud }) {
   return (
     <div className="archive-summary">
       <h1>
-        我的收藏{" "}
+        {tr("我的收藏")}{" "}
         <span>
-          <b>{number(rows.length)}</b> 条
+          <b>{number(rows.length)}</b> {tr("条")}
         </span>
       </h1>
       <p>
-        看过 <b>{number(counts.watched)}</b> <i /> 想看{" "}
-        <b>{number(counts.wish)}</b> <i /> 在追 <b>{number(counts.watching)}</b>
+        {tr("看过")} <b>{number(counts.watched)}</b> <i /> {tr("想看")}{" "}
+        <b>{number(counts.wish)}</b> <i /> {tr("在追")}{" "}
+        <b>{number(counts.watching)}</b>
       </p>
       <small>
         {demo ? (
-          "示例片库"
+          tr("示例片库")
         ) : (
           <>
-            豆瓣同步 {number(synced)} 条
+            {tr("豆瓣同步")} {number(synced)} {tr("条")}
             {synced < rows.length &&
-              (cloud ? " · 仅帧藏 " : " · 仅本机 ") +
+              (cloud ? tr(" · 仅帧藏 ") : tr(" · 仅本机 ")) +
                 number(rows.length - synced) +
-                " 条"}
+                tr(" 条")}
           </>
         )}
       </small>
@@ -122,18 +126,21 @@ const months = Array.from({ length: 12 }, (_, n) => [
 ]);
 
 function Menu({ label, value, options, change }) {
+  const tr = useText();
   return (
     <label className="archive-menu">
-      <span>{options.find(([id]) => id === value)?.[1] ?? options[0][1]}</span>
+      <span>
+        {tr(options.find(([id]) => id === value)?.[1] ?? options[0][1])}
+      </span>
       <CaretDown size={13} weight="bold" />
       <select
-        aria-label={label}
+        aria-label={tr(label)}
         value={value ?? ""}
         onChange={(e) => change(e.target.value)}
       >
         {options.map(([id, text]) => (
           <option key={id} value={id}>
-            {text}
+            {tr(text)}
           </option>
         ))}
       </select>
@@ -142,12 +149,13 @@ function Menu({ label, value, options, change }) {
 }
 
 function Pages({ page, total, turn }) {
+  const tr = useText();
   const last = Math.ceil(total / pageSize);
   if (last <= 1) return null;
   return (
     <div className="archive-pages">
       <button
-        aria-label="上一页收藏"
+        aria-label={tr("上一页收藏")}
         disabled={!page}
         onClick={() => turn(page - 1)}
       >
@@ -156,19 +164,19 @@ function Pages({ page, total, turn }) {
       <label>
         {page + 1} / {last}
         <select
-          aria-label="跳到收藏页"
+          aria-label={tr("跳到收藏页")}
           value={page}
           onChange={(e) => turn(Number(e.target.value))}
         >
           {Array.from({ length: last }, (_, i) => (
             <option value={i} key={i}>
-              第 {i + 1} 页
+              {tr("第 {0} 页", i + 1)}
             </option>
           ))}
         </select>
       </label>
       <button
-        aria-label="下一页收藏"
+        aria-label={tr("下一页收藏")}
         disabled={page + 1 >= last}
         onClick={() => turn(page + 1)}
       >
@@ -179,6 +187,7 @@ function Pages({ page, total, turn }) {
 }
 
 function YearStrip({ years, selected, choose, scoped }) {
+  const tr = useText();
   const [hovered, hover] = useState("");
   const track = useRef(null);
   useLayoutEffect(() => {
@@ -195,25 +204,25 @@ function YearStrip({ years, selected, choose, scoped }) {
   return (
     <div className="archive-years">
       <div>
-        <span>{scoped ? "筛选结果 · 按年" : "每年收藏"}</span>
+        <span>{scoped ? tr("筛选结果 · 按年") : tr("每年收藏")}</span>
         <span>
           {focus
-            ? focus.year + " 年 · " + number(focus.count) + " 条"
-            : "点击年份筛选"}
+            ? tr("{0} 年 · {1} 条", focus.year, number(focus.count))
+            : tr("点击年份筛选")}
         </span>
       </div>
       <div
         className="archive-track"
         ref={track}
         role="group"
-        aria-label="按记录年份筛选"
+        aria-label={tr("按记录年份筛选")}
       >
         {years.map(({ year, count }) => (
           <button
             key={year}
             disabled={!count && selected !== year}
             aria-pressed={selected === year}
-            aria-label={year + " 年 · " + count + " 条"}
+            aria-label={tr("{0} 年 · {1} 条", year, count)}
             onMouseEnter={() => hover(year)}
             onMouseLeave={() => hover("")}
             onFocus={() => hover(year)}
@@ -236,15 +245,16 @@ function YearStrip({ years, selected, choose, scoped }) {
 }
 
 function Choices({ label, options, value, change }) {
+  const tr = useText();
   return (
-    <div role="group" aria-label={label} className="archive-choices">
+    <div role="group" aria-label={tr(label)} className="archive-choices">
       {Object.entries(options).map(([id, text]) => (
         <button
           key={id}
           aria-pressed={id === (value ?? "")}
           onClick={() => change(id)}
         >
-          {text}
+          {tr(text)}
         </button>
       ))}
     </div>
@@ -252,12 +262,13 @@ function Choices({ label, options, value, change }) {
 }
 
 function ArchiveCard({ item, open, Print = Cover, cloud }) {
+  const tr = useText();
   const { kind, status, title, date, entries, myRating, listCount } = item;
   const detail =
     status === "watching"
-      ? "第 " + item.season.episode + " 集"
+      ? tr("第 {0} 集", item.season.episode)
       : entries.length > 1
-        ? entries.length + " 次"
+        ? tr("{0} 次", entries.length)
         : "";
   return (
     <button
@@ -268,14 +279,14 @@ function ArchiveCard({ item, open, Print = Cover, cloud }) {
       <span className="archive-art">
         <Print item={item} />
         <span className="archive-state" data-status={status}>
-          {statuses[status]}
+          {tr(statuses[status])}
           {detail && " · " + detail}
-          {item.local && !detail && (cloud ? " · 仅帧藏" : " · 仅本机")}
+          {item.local && !detail && (cloud ? tr(" · 仅帧藏") : tr(" · 仅本机"))}
         </span>
         {myRating && (
           <span
             className="archive-stars"
-            aria-label={"我的评分 " + myRating + " 星"}
+            aria-label={tr("我的评分 ") + myRating + tr(" 星")}
           >
             <Star weight="fill" size={12} aria-hidden="true" />
             {myRating}
@@ -284,20 +295,24 @@ function ArchiveCard({ item, open, Print = Cover, cloud }) {
       </span>
       <strong title={title}>{title}</strong>
       <span className="archive-caption">
-        <time>{stamp(date)}</time>
-        <span>{kinds[kind]}</span>
+        <time>{tr(stamp(date))}</time>
+        <span>{tr(kinds[kind])}</span>
       </span>
       <span className="archive-listing" data-listed={listCount > 0}>
-        <span title={item.locations[0]?.label}>
-          {item.locations[0]?.label || "未入榜"}
+        <span title={tr(item.locations[0]?.label)}>
+          {tr(item.locations[0]?.label || "未入榜")}
         </span>
-        {listCount > 1 && <small>+{listCount - 1} 榜</small>}
+        {listCount > 1 && (
+          <small>
+            +{listCount - 1} {tr("榜")}
+          </small>
+        )}
       </span>
     </button>
   );
 }
 
-function ArchiveDetail({
+export function ArchiveDetail({
   cloud,
   item,
   close,
@@ -308,9 +323,15 @@ function ArchiveDetail({
   Print = Cover,
   Picker,
   onCover,
+  entryKey,
 }) {
+  const tr = useText();
   const { id, title, status, entries, kind, myRating } = item;
   const [failed, setFailed] = useState(false);
+  const selected = useRef(null);
+  useLayoutEffect(() => {
+    selected.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }, [entryKey]);
   return (
     <Panel title={title} close={close}>
       <article className="archive-detail">
@@ -319,10 +340,10 @@ function ArchiveDetail({
           <div>
             <div className="archive-meta">
               {[
-                kinds[kind],
+                tr(kinds[kind]),
                 item.year,
-                statuses[status],
-                item.local && (cloud ? "仅帧藏" : "仅本机"),
+                tr(statuses[status]),
+                item.local && (cloud ? tr("仅帧藏") : tr("仅本机")),
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -334,13 +355,17 @@ function ArchiveDetail({
                   (a) => a && a !== title,
                 )}
             </p>
-            {myRating && <span>我的评分 · {myRating} 星</span>}
+            {myRating && (
+              <span>
+                {tr("我的评分 ·")} {myRating} {tr("星")}
+              </span>
+            )}
             {id && (
               <a
                 href={"https://movie.douban.com/subject/" + id + "/"}
                 {...external}
               >
-                豆瓣条目 <ArrowUpRight size={15} />
+                {tr("豆瓣条目")} <ArrowUpRight size={15} />
               </a>
             )}
           </div>
@@ -349,16 +374,16 @@ function ArchiveDetail({
         {item.locations.length ? (
           <>
             <h3>
-              收录片单 <span>点击定位</span>
+              {tr("收录片单")} <span>{tr("点击定位")}</span>
             </h3>
-            <nav className="archive-badges" aria-label="入选片单">
+            <nav className="archive-badges" aria-label={tr("入选片单")}>
               {item.locations.map((position) => (
                 <button
                   key={position.label}
-                  title={position.tied ? "并列名次" : undefined}
+                  title={position.tied ? tr("并列名次") : undefined}
                   onClick={() => locate(item, position)}
                 >
-                  {position.label}
+                  {tr(position.label)}
                   <ArrowRight size={14} aria-hidden="true" />
                 </button>
               ))}
@@ -366,22 +391,37 @@ function ArchiveDetail({
           </>
         ) : (
           <p className="archive-unlisted">
-            未入榜 · 暂未匹配到帧藏收录的片单。
+            {tr("未入榜 · 暂未匹配到帧藏收录的片单。")}
           </p>
         )}
         {entries.length ? (
           <>
             <h3>
-              观看记录 <span>{entries.length} 次</span>
+              {tr("观看记录")}{" "}
+              <span>
+                {entries.length} {tr("次")}
+              </span>
             </h3>
             <ol>
               {entries.map((e, i) => (
-                <li key={e.key}>
-                  <time>{stamp(e.date)}</time>
-                  <span>{i === entries.length - 1 ? "初看" : "重看"}</span>
+                <li
+                  key={e.key}
+                  ref={entryKey === e.key ? selected : null}
+                  aria-current={entryKey === e.key || undefined}
+                >
+                  <time>{tr(stamp(e.date))}</time>
+                  <span>
+                    {(e.repeat ?? i < entries.length - 1)
+                      ? tr("重看")
+                      : tr("初看")}
+                  </span>
                   {note && !item.film && !item.show && e.id && note(e)}
                   {e.note && <p>{e.note}</p>}
-                  {e.otherNote && <p>电影页札记 · {e.otherNote}</p>}
+                  {e.otherNote && (
+                    <p>
+                      {tr("电影页札记 ·")} {e.otherNote}
+                    </p>
+                  )}
                 </li>
               ))}
             </ol>
@@ -389,39 +429,39 @@ function ArchiveDetail({
         ) : (
           <p>
             {status === "wish"
-              ? "加入想看"
-              : "已看到第 " + item.season.episode + " 集"}{" "}
-            · {stamp(item.date)}
+              ? tr("加入想看")
+              : tr("已看到第 {0} 集", item.season.episode)}{" "}
+            · {tr(stamp(item.date))}
           </p>
         )}
         {id && (override || (!item.film && !item.show)) && (
           <div
             className="archive-correction"
             role="group"
-            aria-label={cloud ? "我的分类" : "本机分类"}
+            aria-label={cloud ? tr("我的分类") : tr("本机分类")}
           >
-            <span>{cloud ? "我的分类" : "本机分类"}</span>
+            <span>{cloud ? tr("我的分类") : tr("本机分类")}</span>
             {["film", "series"].map((value) => (
               <button
                 key={value}
-                aria-label={"设为" + kinds[value]}
+                aria-label={tr("设为") + tr(kinds[value])}
                 aria-pressed={kind === value}
                 onClick={() => setFailed(!saveType(value))}
               >
-                {kinds[value]}
+                {tr(kinds[value])}
               </button>
             ))}
             {override && (
               <button
-                aria-label="恢复自动识别"
+                aria-label={tr("恢复自动识别")}
                 onClick={() => setFailed(!saveType(null))}
               >
-                恢复自动识别
+                {tr("恢复自动识别")}
               </button>
             )}
             {failed && (
               <p role="alert">
-                未能保存。请重新打开记录，检查片库是否已在其他页面更新。
+                {tr("未能保存。请重新打开记录，检查片库是否已在其他页面更新。")}
               </p>
             )}
           </div>
@@ -444,6 +484,7 @@ export function MyCollection({
   sync,
   demo,
 }) {
+  const tr = useText();
   const rows = useMemo(
     () => personalArchive(data, index, films),
     [data, index, films],
@@ -530,7 +571,7 @@ export function MyCollection({
         e.metaKey ||
         e.ctrlKey ||
         e.altKey ||
-        document.querySelector("dialog") ||
+        document.querySelector("dialog, [popover]:popover-open") ||
         /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)
       )
         return;
@@ -549,28 +590,29 @@ export function MyCollection({
     <>
       <header className="solid">
         <div className="brand">
-          <button aria-label="帧藏 · 返回片单" onClick={back}>
+          <button aria-label={tr("帧藏 · 返回片单")} onClick={back}>
             {brand}
           </button>
         </div>
         <button className="archive-back" onClick={back}>
           <ArrowLeft size={18} />
-          {family ? "浏览榜单" : "返回片单"}
+          {family ? tr("浏览榜单") : tr("返回片单")}
         </button>
         <div className="tools">
+          <LanguageMenu />
           {family ? (
             family.trigger(sync)
           ) : (
-            <button aria-label="同步豆瓣" onClick={sync}>
+            <button aria-label={tr("同步豆瓣")} onClick={sync}>
               <ArrowsClockwise size={21} />
-              {demo ? "我的数据" : "同步豆瓣"}
+              {demo ? tr("我的数据") : tr("同步豆瓣")}
             </button>
           )}
         </div>
       </header>
       <section
         className="archive"
-        aria-label="我的收藏"
+        aria-label={tr("我的收藏")}
         data-more={family ? expanded : undefined}
       >
         {family?.notice(sync)}
@@ -587,26 +629,28 @@ export function MyCollection({
         </div>
         {!rows.length ? (
           <div className="archive-empty">
-            <h2>还没有收藏</h2>
+            <h2>{tr("还没有收藏")}</h2>
             <p>
-              从豆瓣导入「看过」和「想看」，电影、剧集和未入榜的作品都会出现在这里。
+              {tr(
+                "从豆瓣导入「看过」和「想看」，电影、剧集和未入榜的作品都会出现在这里。",
+              )}
             </p>
             <button className="primary" onClick={sync}>
               <ArrowsClockwise />
-              同步豆瓣
+              {tr("同步豆瓣")}
             </button>
           </div>
         ) : (
           <>
             <div className="archive-filterbar">
               <Choices
-                label="条目类型"
+                label={tr("条目类型")}
                 value={filters.kind}
                 options={kinds}
                 change={choose("kind")}
               />
               <Choices
-                label="观看状态"
+                label={tr("观看状态")}
                 value={filters.status}
                 options={statuses}
                 change={choose("status")}
@@ -619,7 +663,8 @@ export function MyCollection({
                   aria-controls="archive-more"
                   onClick={() => setExpanded(!expanded)}
                 >
-                  筛选{extra > 0 ? " · " + extra : ""}
+                  {tr("筛选")}
+                  {extra > 0 ? " · " + extra : ""}
                   <CaretDown size={14} />
                 </button>
               )}
@@ -628,8 +673,8 @@ export function MyCollection({
                 <input
                   ref={input}
                   type="search"
-                  aria-label="搜索我的收藏"
-                  placeholder="片名、豆瓣编号或札记"
+                  aria-label={tr("搜索我的收藏")}
+                  placeholder={tr("片名、豆瓣编号或札记")}
                   value={filters.query ?? ""}
                   onChange={(e) => choose("query")(e.target.value)}
                 />
@@ -637,7 +682,7 @@ export function MyCollection({
             </div>
             <div className="archive-filterbar secondary" id="archive-more">
               <Choices
-                label="榜单收录"
+                label={tr("榜单收录")}
                 value={filters.membership}
                 options={memberships}
                 change={choose("membership")}
@@ -645,7 +690,7 @@ export function MyCollection({
               <div className="archive-menus">
                 {matchCover && (
                   <Menu
-                    label="收藏封面"
+                    label={tr("收藏封面")}
                     value={filters.cover}
                     options={[
                       ["", "全部封面"],
@@ -656,19 +701,19 @@ export function MyCollection({
                   />
                 )}
                 <Menu
-                  label="记录年份"
+                  label={tr("记录年份")}
                   value={filters.year}
                   options={[["", "全部年份"], ...years]}
                   change={choose("year")}
                 />
                 <Menu
-                  label="记录月份"
+                  label={tr("记录月份")}
                   value={filters.month}
                   options={[["", "全部月份"], ...months]}
                   change={choose("month")}
                 />
                 <Menu
-                  label="收藏排序"
+                  label={tr("收藏排序")}
                   value={filters.order}
                   options={[
                     ["", "最近记录"],
@@ -680,18 +725,20 @@ export function MyCollection({
               </div>
             </div>
             <div className="archive-results" ref={results}>
-              <span role="status">{number(visible.length)} 条记录</span>
+              <span role="status">
+                {number(visible.length)} {tr("条记录")}
+              </span>
               {active && (
                 <button onClick={() => update({})}>
                   <X size={14} />
-                  清除筛选
+                  {tr("清除筛选")}
                 </button>
               )}
               {pages}
             </div>
             {!visible.length && (
               <div className="archive-empty">
-                <p>没有符合条件的收藏。</p>
+                <p>{tr("没有符合条件的收藏。")}</p>
               </div>
             )}
             <div className="archive-grid" aria-busy={filters !== applied}>

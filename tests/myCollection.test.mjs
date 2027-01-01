@@ -8,7 +8,9 @@ import {
   compareImport,
   personalArchive,
   selectArchive,
+  seriesJournal,
 } from "../src/myCollection.js";
+import { filterHistory, seriesLibrary, shows } from "../src/series.js";
 
 const { index } = directorIndex(indexCatalog(catalog));
 const row = (id, title, date = "2025-01-01") => ({
@@ -20,6 +22,103 @@ function read(input) {
   const data = { ...blank(), ...input };
   return personalArchive(data, index, library(data, index));
 }
+
+test("journal covers every watched series subject, independent of the shelf or number of rankings", () => {
+  const data = {
+    ...blank(),
+    synced: [
+      row(2373195, "绝命毒师 第一季", "2022-01-07"),
+      row(1915312, "龙樱 第一季", "2021-03-08"),
+      {
+        ...row(82000001, "海湾 第三季", "2025-05-23"),
+        aliases: ["The Bay S03"],
+        firstNote: { date: "2020-05-03", note: "初夏" },
+        rewatches: [{ date: "2024-09-02", note: "又见海风" }],
+      },
+      { ...row(82000002, "小城", ""), medium: "series" },
+      row(82000003, "手动分类", "2024-02-02"),
+      row(82000004, "待识别"),
+      row(82000005, "交换 第二季"),
+      { ...row(1291557, "花样年华"), medium: "film" },
+    ],
+    subjectTypes: { 82000003: "series", 82000005: "film" },
+    syncedWishes: [{ ...row(82000006, "还没看"), medium: "series" }],
+    seriesProgress: { "tv1396:2": { episode: 3, updated: 2 } },
+    seriesRewatches: {
+      "tv1396:1": [{ key: "again", date: "2025-01-01", note: "沙漠" }],
+    },
+  };
+  const tv = seriesLibrary(data);
+  const history = seriesJournal(data, index, library(data, index), tv);
+  const find = (filter) => filterHistory(history, filter);
+  assert.deepEqual(
+    history.map((r) => r.date),
+    [
+      "2025-01-01",
+      "2024-09-02",
+      "2024-02-02",
+      "2022-01-07",
+      "2021-03-08",
+      "2020-05-03",
+      "",
+    ],
+  );
+  assert.deepEqual(
+    find({ membership: "listed" }).map((r) => r.item.title),
+    ["绝命毒师 第一季", "绝命毒师 第一季"],
+  );
+  assert.deepEqual(
+    find({ membership: "unlisted" }).map((r) => r.item.title),
+    ["海湾 第三季", "手动分类", "龙樱 第一季", "海湾 第三季", "小城"],
+  );
+  assert.equal(
+    find({
+      membership: "unlisted",
+      type: "repeat",
+      year: "2024",
+      query: "Bay 海风",
+    }).length,
+    1,
+  );
+  assert.equal(find({ query: "初夏" }).length, 1);
+  assert.equal(find({ query: "海风", type: "first" }).length, 0);
+  assert.equal(
+    find({ year: "unknown", region: "unknown" })[0].item.title,
+    "小城",
+  );
+  assert.equal(
+    find({ region: "JP", membership: "unlisted" })[0].show.cn,
+    "龙樱",
+  );
+  assert.equal(find({ type: "notes" }).length, 3);
+  assert.equal(tv.count, 2);
+  assert.equal(tv.history.length, 3);
+});
+
+test("journal keeps local, legacy and manually matched seasons editable without duplicating archive entries", () => {
+  const old = shows.find((s) => s.cn === "火影忍者疾风传");
+  const data = {
+    ...blank(),
+    synced: [{ ...row(82000007, "另一译名"), medium: "series" }],
+    seriesBindings: { "tv1396:1": "82000007" },
+    seriesNotes: {
+      "tv1396:1": { date: "2024-05-15", note: "手动匹配" },
+      "tv1396:2": { date: "2024-06-15", note: "手动记录" },
+      [old.id + ":13"]: { date: "2020-03-19", note: "旧版" },
+    },
+  };
+  const history = seriesJournal(data, index, library(data, index));
+  assert.deepEqual(
+    history.map((r) => r.note),
+    ["手动记录", "手动匹配", "旧版"],
+  );
+  assert.equal(history[1].key, "tv1396:1");
+  assert.equal(history[2].show.legacy, true);
+  assert.equal(
+    filterHistory(history, { query: "另一译名" })[0].show.cn,
+    "绝命毒师",
+  );
+});
 
 test("one subject, one card: retain both film and TV lists, only for the right season", () => {
   const cards = read({
@@ -304,6 +403,45 @@ test("distinct film-side edits on a shared season are searchable, but an importe
     record.search.includes("另一条札记") && record.search.includes("剧集札记"),
   );
   assert.ok(record.entries.some((e) => e.note === "夜晚"));
+});
+
+test("cross-listed seasons use the merged diary with season edit keys and separate film-only watches", () => {
+  const data = {
+    ...blank(),
+    synced: [
+      {
+        ...row(26088510, "双峰 第三季", "2020-01-01"),
+        medium: "series",
+        rewatches: [{ date: "2021-01-01", note: "远端札记" }],
+      },
+    ],
+    local: [
+      {
+        source: "豆瓣短评",
+        id: "26088510",
+        key: "db-rewatch:26088510:2021-01-01:0",
+        note: "电影页修改",
+      },
+      {
+        memberKey: index.byId.get("26088510").memberKey,
+        key: "another",
+        date: "2024-04-05",
+        note: "电影院补记",
+      },
+    ],
+  };
+  const history = seriesJournal(data, index, library(data, index));
+  assert.deepEqual(
+    history.map((r) => r.key),
+    ["another", "remote:26088510:0", "tv1920:3"],
+  );
+  assert.equal(history[0].item.title, "双峰 第三季");
+  assert.equal(history[0].show, undefined);
+  assert.equal(history[1].n, 3);
+  assert.equal(
+    filterHistory(history, { type: "repeat", query: "电影页修改" })[0].note,
+    "远端札记",
+  );
 });
 
 test("classifying personal records follows the imported category even for crossover works, not the shelf theme", () => {

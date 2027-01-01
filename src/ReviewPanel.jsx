@@ -1,3 +1,4 @@
+import { useText } from "./Language.jsx";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
@@ -23,6 +24,7 @@ export function ReviewPanel({
   unavailable,
   demo,
 }) {
+  const tr = useText();
   const [state, setState] = useState(null);
   const [error, setError] = useState("");
   const [confirming, confirm] = useState(false);
@@ -100,23 +102,27 @@ export function ReviewPanel({
   }
 
   return (
-    <section className="review-panel" aria-label="写入豆瓣短评">
-      <div className="eyebrow">豆瓣短评 · {demo ? "示例预览" : account}</div>
+    <section className="review-panel" aria-label={tr("写入豆瓣短评")}>
+      <div className="eyebrow">
+        {tr("豆瓣短评 ·")} {demo ? tr("示例预览") : account}
+      </div>
       <h2>{label(film)}</h2>
-      {preferredKey && !done && <small>已保存到帧藏，尚未写入豆瓣。</small>}
+      {preferredKey && !done && (
+        <small>{tr("已保存到帧藏，尚未写入豆瓣。")}</small>
+      )}
       {issue ? (
-        <p role="alert">{issue}</p>
+        <p role="alert">{tr(issue)}</p>
       ) : !state ? (
-        <p role="status">正在核对豆瓣「看过」和原短评…</p>
+        <p role="status">{tr("正在核对豆瓣「看过」和原短评…")}</p>
       ) : (
         <>
           {!done && !confirming && (
             <>
               <div className="review-heading">
                 <strong>
-                  选择观影札记{" "}
+                  {tr("选择观影札记")}{" "}
                   <small>
-                    已选 {chosen.size} / {plan.choices.length}
+                    {tr("已选")} {chosen.size} / {plan.choices.length}
                   </small>
                 </strong>
                 <label>
@@ -126,7 +132,7 @@ export function ReviewPanel({
                     disabled={busy}
                     onChange={(e) => setDatesOnly(e.target.checked)}
                   />
-                  只写日期
+                  {tr("只写日期")}
                 </label>
               </div>
               <div className="review-choices">
@@ -157,15 +163,15 @@ export function ReviewPanel({
                         {row.date.replaceAll("-", ".")}
                       </time>
                       <span>
-                        {row.kind} · {row.note || "只记日期"}
+                        {tr(row.kind)} · {row.note || tr("只记日期")}
                       </span>
                       <small>
-                        {reason ||
+                        {tr(reason) ||
                           (row.dateOnly
-                            ? "补写札记"
+                            ? tr("补写札记")
                             : row.original
-                              ? "更新"
-                              : "新增")}
+                              ? tr("更新")
+                              : tr("新增"))}
                       </small>
                     </label>
                   );
@@ -173,7 +179,9 @@ export function ReviewPanel({
               </div>
               {plan.choices.some((row) => row.conflict) && (
                 <small>
-                  日期不一致或同日有多次重看，无法确定对应记录，请先在豆瓣核对。
+                  {tr(
+                    "日期不一致或同日有多次重看，无法确定对应记录，请先在豆瓣核对。",
+                  )}
                 </small>
               )}
             </>
@@ -181,10 +189,10 @@ export function ReviewPanel({
           {!done && updates.length > 0 && (
             <div className="review-changes">
               {datesOnly ? (
-                <small>只写日期不会改动已写入的札记。</small>
+                <small>{tr("只写日期不会改动已写入的札记。")}</small>
               ) : (
                 <>
-                  <small>将更新以下豆瓣原文</small>
+                  <small>{tr("将更新以下豆瓣原文")}</small>
                   {updates.map((row) => (
                     <p key={row.key}>{row.original}</p>
                   ))}
@@ -193,31 +201,33 @@ export function ReviewPanel({
             </div>
           )}
           <div className="review-heading">
-            <strong>{done ? "已保存的短评" : "完整短评预览"}</strong>
+            <strong>{done ? tr("已保存的短评") : tr("完整短评预览")}</strong>
             <span className={over > 0 ? "accent" : ""} role="status">
               {text.length} / {snapshot.limit}
             </span>
           </div>
           <div className="review-preview">
-            {text || "请勾选要写入的观影札记"}
+            {text || tr("请勾选要写入的观影札记")}
           </div>
           {plan.marked && preview && !done && (
             <small>
-              写入时会将旧札记转为简版，保留日期和文字，分类只留在本机。
+              {tr("写入时会将旧札记转为简版，保留日期和文字，分类只留在本机。")}
             </small>
           )}
           {over > 0 && (
             <p role="alert">
-              超出 {over} 字。请减少勾选或只写日期，原文不会被截断。
+              {tr("超出")} {over}{" "}
+              {tr("字。请减少勾选或只写日期，原文不会被截断。")}
             </p>
           )}
           {done ? (
             <p role="status" className="review-success">
-              <Check /> 已写入豆瓣 ·{" "}
-              {snapshot.privateMark ? "仅自己可见" : "公开可见"} · 未发广播
+              <Check /> {tr("已写入豆瓣 ·")}{" "}
+              {snapshot.privateMark ? tr("仅自己可见") : tr("公开可见")}{" "}
+              {tr("· 未发广播")}
             </p>
           ) : demo ? (
-            <p>仅作格式预览，不会写入豆瓣。</p>
+            <p>{tr("仅作格式预览，不会写入豆瓣。")}</p>
           ) : (
             <div
               className={
@@ -228,15 +238,19 @@ export function ReviewPanel({
             >
               {snapshot.privateMark ? <LockSimple /> : <GlobeHemisphereWest />}
               <span>
-                {snapshot.privateMark ? "仅自己可见" : "公开可见"} ·
-                不发广播或微博
+                {snapshot.privateMark ? tr("仅自己可见") : tr("公开可见")}{" "}
+                {tr("· 不发广播或微博")}
               </span>
               <small>
                 {confirming
-                  ? "即使不发广播，其他人也能看到你选中的观影札记。确认公开写入吗？"
+                  ? tr(
+                      "即使不发广播，其他人也能看到你选中的观影札记。确认公开写入吗？",
+                    )
                   : snapshot.privateMark
-                    ? "保留原短评、评分和标签。夹笺不会写入。"
-                    : "原短评为公开状态，写入后所选记录也会公开。不会更改可见性。"}
+                    ? tr("保留原短评、评分和标签。夹笺不会写入。")
+                    : tr(
+                        "原短评为公开状态，写入后所选记录也会公开。不会更改可见性。",
+                      )}
               </small>
             </div>
           )}
@@ -249,7 +263,7 @@ export function ReviewPanel({
             target="_blank"
             rel="noopener noreferrer"
           >
-            豆瓣条目 <ArrowUpRight size={15} />
+            {tr("豆瓣条目")} <ArrowUpRight size={15} />
           </a>
         )}
         {confirming && !done && !issue ? (
@@ -260,7 +274,7 @@ export function ReviewPanel({
             autoFocus
             onClick={() => confirm(false)}
           >
-            返回修改
+            {tr("返回修改")}
           </button>
         ) : (
           <button
@@ -269,7 +283,7 @@ export function ReviewPanel({
             disabled={busy}
             onClick={cancel}
           >
-            {done || issue || demo ? "返回记录" : "取消"}
+            {done || issue || demo ? tr("返回记录") : tr("取消")}
           </button>
         )}
         {state &&
@@ -285,7 +299,7 @@ export function ReviewPanel({
                 if (!(event.detail > 1)) submit();
               }}
             >
-              {busy ? "正在写入…" : "确认公开写入"}
+              {busy ? tr("正在写入…") : tr("确认公开写入")}
             </button>
           ) : (
             <button
@@ -295,10 +309,10 @@ export function ReviewPanel({
               onClick={submit}
             >
               {busy
-                ? "正在写入…"
+                ? tr("正在写入…")
                 : snapshot.privateMark
-                  ? "写入豆瓣"
-                  : "继续确认"}
+                  ? tr("写入豆瓣")
+                  : tr("继续确认")}
             </button>
           ))}
       </div>

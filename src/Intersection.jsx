@@ -1,3 +1,4 @@
+import { useText } from "./Language.jsx";
 import { Check, Plus, X } from "@phosphor-icons/react";
 import { pad, rankLabel } from "./collection.js";
 import { polls } from "./polls.js";
@@ -27,6 +28,7 @@ export function IntersectionPanel({
   watchState,
   collapse,
 }) {
+  const tr = useText();
   const base = sourceId(poll);
   const others = sources.filter((key) => key !== base);
   const seen = matches.filter((row) => row.entry).length;
@@ -40,7 +42,7 @@ export function IntersectionPanel({
     <section
       className="intersection-panel"
       id={id}
-      aria-label="片单交集"
+      aria-label={tr("片单交集")}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.stopPropagation();
@@ -51,10 +53,10 @@ export function IntersectionPanel({
       <div
         className="intersection-sources"
         role="group"
-        aria-label="勾选要同时收录的片单"
+        aria-label={tr("勾选要同时收录的片单")}
       >
-        <span className="intersection-base" title="当前片单">
-          {sourceName(base)} <span aria-hidden="true">∩</span>
+        <span className="intersection-base" title={tr("当前片单")}>
+          {tr(sourceName(base))} <span aria-hidden="true">∩</span>
         </span>
         <div className="intersection-options">
           {others.map((key) => {
@@ -68,7 +70,7 @@ export function IntersectionPanel({
                 onClick={() => toggle(key)}
               >
                 <Icon size={15} weight="bold" aria-hidden="true" />
-                {sourceName(key)}
+                {tr(sourceName(key))}
               </button>
             );
           })}
@@ -78,18 +80,18 @@ export function IntersectionPanel({
           onClick={() => change(others)}
           disabled={selection.length === others.length}
         >
-          四榜交集
+          {tr("四榜交集")}
         </button>
         <button
           className="intersection-reset"
           disabled={!selection.length}
           onClick={() => change([])}
         >
-          重置交集
+          {tr("重置交集")}
         </button>
         <button
           className="intersection-collapse"
-          aria-label="收起片单交集"
+          aria-label={tr("收起片单交集")}
           onClick={collapse}
         >
           <X size={18} />
@@ -98,10 +100,10 @@ export function IntersectionPanel({
       {selection.length ? (
         <div className="intersection-results">
           <span className="intersection-count" role="status" aria-atomic="true">
-            {filtered ? "符合条件" : "共同收录"}{" "}
-            <strong>{matches.length}</strong> 部
+            {filtered ? tr("符合条件") : tr("共同收录")}{" "}
+            <strong>{matches.length}</strong> {tr("部")}
           </span>
-          <div role="group" aria-label="交集观看状态">
+          <div role="group" aria-label={tr("交集观看状态")}>
             {Object.entries(counts).map(([name, count]) => (
               <button
                 key={name}
@@ -109,21 +111,21 @@ export function IntersectionPanel({
                 aria-pressed={state === name}
                 title={
                   month && (name === "未看" || name === "想看")
-                    ? "切换后将清除观看月份"
+                    ? tr("切换后将清除观看月份")
                     : undefined
                 }
                 onClick={() => watchState(name)}
               >
-                {name} {name !== "全部" && !month && <b>{count}</b>}
+                {tr(name)} {name !== "全部" && !month && <b>{count}</b>}
               </button>
             ))}
           </div>
           {(!poll || selection.includes("criterion")) && (
-            <span className="intersection-note">含套内单片</span>
+            <span className="intersection-note">{tr("含套内单片")}</span>
           )}
         </div>
       ) : (
-        <p>选择一份或多份片单，找出它们和当前片单共同收录的电影。</p>
+        <p>{tr("选择一份或多份片单，找出它们和当前片单共同收录的电影。")}</p>
       )}
     </section>
   );
@@ -131,6 +133,7 @@ export function IntersectionPanel({
 
 // The main row already displays the current list's rank or Spine.
 export function CrossRanks({ film, locations, poll, showAll = false }) {
+  const tr = useText();
   const current = showAll ? null : sourceId(poll);
   return (
     <small className="cross-ranks">
@@ -139,7 +142,7 @@ export function CrossRanks({ film, locations, poll, showAll = false }) {
         if (!row)
           return (
             <span key={source}>
-              CC {film.parentSpine && "套内 "}
+              CC {film.parentSpine && tr("套内 ")}
               <b>#{pad(target)}</b>
             </span>
           );
@@ -147,9 +150,11 @@ export function CrossRanks({ film, locations, poll, showAll = false }) {
         return (
           <span
             key={source}
-            title={sourceName(source) + " · " + rankLabel(row)}
+            title={tr(sourceName(source)) + " · " + tr(rankLabel(row))}
           >
-            {other.brand === "BFI" ? other.name.slice(0, -1) : other.brand}{" "}
+            {other.brand === "BFI"
+              ? tr(other.name.slice(0, -1))
+              : tr(other.brand)}{" "}
             <b>#{row.rank}</b>
           </span>
         );

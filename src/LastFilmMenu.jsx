@@ -1,3 +1,4 @@
+import { useText } from "./Language.jsx";
 import {
   useId,
   useImperativeHandle,
@@ -11,22 +12,22 @@ import { Thumbnail } from "./Thumbnail.jsx";
 
 const kinds = { director: "导演", set: "套装", milestone: "里程碑" };
 
-export function slipText({ items, groups }) {
+export function slipText({ items, groups }, tr) {
   const target =
     items.length === 1
       ? "《" + label(items[0].film) + "》"
-      : "套内 " + items.length + " 部可选";
-  return (
-    "补完计划：" +
-    target +
-    " · " +
+      : tr("套内 {0} 部可选", items.length);
+  return tr(
+    "补完计划：{0} · {1}",
+    target,
     groups
-      .map((g) => g.label + " 已看 " + g.watched + "/" + g.total)
-      .join(" · ")
+      .map((g) => tr("{0} 已看 {1}/{2}", g.label, g.watched, g.total))
+      .join(" · "),
   );
 }
 
 export function LastFilmMenu({ groups, pick, catalog, ref }) {
+  const tr = useText();
   const id = useId();
   const poll = catalog[0]?.poll;
   const trigger = useRef(null);
@@ -87,7 +88,7 @@ export function LastFilmMenu({ groups, pick, catalog, ref }) {
           className="last-film"
           key={filmKey(film)}
           data-seen={seen}
-          title={action}
+          title={tr(action)}
           onClick={() => choose(item)}
         >
           <Thumbnail film={film} />
@@ -95,8 +96,8 @@ export function LastFilmMenu({ groups, pick, catalog, ref }) {
             <strong>{label(film)}</strong>
             <small>
               {film.poll
-                ? rankLabel(film.poll)
-                : (film.memberKey ? "套内 " : "") + "#" + pad(item.spine)}
+                ? tr(rankLabel(film.poll))
+                : (film.memberKey ? tr("套内 ") : "") + "#" + pad(item.spine)}
               {film.year &&
                 " · " + (film.poll?.yearLabel ?? film.poll?.year ?? film.year)}
             </small>
@@ -106,17 +107,17 @@ export function LastFilmMenu({ groups, pick, catalog, ref }) {
               <>
                 <span>
                   <CheckCircle weight="fill" size={14} aria-hidden="true" />
-                  {boxEntry ? "整套已看" : "已看"}
+                  {boxEntry ? tr("整套已看") : tr("已看")}
                 </span>
-                <time dateTime={date || undefined}>{stamp(date)}</time>
+                <time dateTime={date || undefined}>{tr(stamp(date))}</time>
               </>
             ) : (
               <>
                 <span>
                   <i className="slip-paper" aria-hidden="true" />
-                  未看
+                  {tr("未看")}
                 </span>
-                {item.upcoming && <small>CC 待发行</small>}
+                {item.upcoming && <small>{tr("CC 待发行")}</small>}
               </>
             )}
           </span>
@@ -132,15 +133,15 @@ export function LastFilmMenu({ groups, pick, catalog, ref }) {
         ref={trigger}
         aria-expanded={expanded}
         popoverTarget={id}
-        aria-label={"补完计划，" + groups.length + " 组已看过半"}
+        aria-label={tr("补完计划，{0} 组已看过半", groups.length)}
         title={
           poll
-            ? "查看本榜已看过半的导演作品和 Top 里程碑"
-            : "查看 CC 中已看过半的套装和导演作品"
+            ? tr("查看本榜已看过半的导演作品和 Top 里程碑")
+            : tr("查看 CC 中已看过半的套装和导演作品")
         }
       >
         <i className="slip-paper" aria-hidden="true" />
-        补完计划
+        {tr("补完计划")}
         <CaretDown size={13} />
       </button>
       <div
@@ -149,7 +150,7 @@ export function LastFilmMenu({ groups, pick, catalog, ref }) {
         className="last-menu"
         popover="auto"
         role="group"
-        aria-label="补完计划"
+        aria-label={tr("补完计划")}
         onToggle={(e) => {
           const show = e.newState === "open";
           setExpanded(show);
@@ -177,20 +178,23 @@ export function LastFilmMenu({ groups, pick, catalog, ref }) {
       >
         <div className="last-heading">
           <strong>
-            {box ? label(box.film) : "补完计划 · " + groups.length + " 组"}
+            {box
+              ? label(box.film)
+              : tr("补完计划 · ") + groups.length + tr(" 组")}
           </strong>
           <span>
             {box
-              ? box.items.length + " 部可选"
+              ? box.items.length + tr(" 部可选")
               : poll
                 ? poll.label
-                : "已看过半 · 按进度排列"}
+                : tr("已看过半 · 按进度排列")}
           </span>
         </div>
         {!groups.length && (
           <p className="last-empty">
-            暂无待补完的片单。本榜的导演作品或 Top
-            片单看过半、还没看完时，就会出现在这里。
+            {tr(
+              "暂无待补完的片单。本榜的导演作品或 Top 片单看过半、还没看完时，就会出现在这里。",
+            )}
           </p>
         )}
         {expanded &&
@@ -227,28 +231,34 @@ export function LastFilmMenu({ groups, pick, catalog, ref }) {
                       <Thumbnail film={cover ?? first.film} />
                       <span className="last-copy">
                         <strong>
-                          <small>{kinds[kind]}</small>
+                          <small>{tr(kinds[kind])}</small>
                           {group.label}
                           {kind === "milestone" && total > group.limit && (
-                            <small className="last-ties">含并列</small>
+                            <small className="last-ties">{tr("含并列")}</small>
                           )}
                         </strong>
                         <small>
                           {active
-                            ? "还剩 " + remaining.length + " 部 · 收起片目"
+                            ? tr("还剩 ") +
+                              remaining.length +
+                              tr(" 部 · 收起片目")
                             : remaining.length === 1
-                              ? "还差《" +
+                              ? tr("还差《") +
                                 label(first.film) +
                                 "》" +
-                                (first.upcoming ? " · CC 待发行" : "")
-                              : "还剩 " + remaining.length + " 部 · 展开片目"}
+                                (first.upcoming ? tr(" · CC 待发行") : "")
+                              : tr("还剩 ") +
+                                remaining.length +
+                                tr(" 部 · 展开片目")}
                         </small>
                       </span>
                       <span
                         className="last-progress"
-                        aria-label={
-                          "已看 " + watched + " 部，共 " + total + " 部"
-                        }
+                        aria-label={tr(
+                          "已看 {0} 部，共 {1} 部",
+                          watched,
+                          total,
+                        )}
                       >
                         <span>
                           <b>{watched}</b> / {total}
@@ -264,7 +274,7 @@ export function LastFilmMenu({ groups, pick, catalog, ref }) {
                         id={listId}
                         className="last-program"
                         role="group"
-                        aria-label={group.label + " · 全部片目"}
+                        aria-label={group.label + tr(" · 全部片目")}
                       >
                         {films(items)}
                       </div>

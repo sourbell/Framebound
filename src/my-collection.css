@@ -9,12 +9,15 @@ header .tools {
 header .archive-trigger {
   color: #f0d0a4;
 }
-.archive-page {
-  font-size: clamp(15px, 1.07vw, 20px);
-  --gutter: max(var(--margin), 3.6vw);
+.archive-page,
+.archive-detail {
   --archive-gold: #e8c28d;
   --archive-rule: 1px solid #f9d5ae35;
   --archive-fine: clamp(13px, 0.95vw, 17px);
+}
+.archive-page {
+  font-size: clamp(15px, 1.07vw, 20px);
+  --gutter: max(var(--margin), 3.6vw);
   font-variant-numeric: tabular-nums;
 }
 .archive-page header {
@@ -550,6 +553,10 @@ dialog:has(.archive-detail) {
 .archive-detail li time {
   color: var(--dim);
   font-size: 0.94em;
+}
+.archive-detail li[aria-current="true"]:not(:only-child) {
+  border-left: 2px solid var(--red);
+  padding-left: 0.8em;
 }
 .archive-detail li span {
   font-size: 0.83em;

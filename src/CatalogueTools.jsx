@@ -1,3 +1,4 @@
+import { useText } from "./Language.jsx";
 import { useId, useRef, useState } from "react";
 import {
   ArrowDown,
@@ -26,12 +27,13 @@ const display = (key, value) =>
       : value;
 
 function Picker({ title, value, children, onChange, caption }) {
+  const tr = useText();
   return (
     <label className="catalog-select">
-      <span>{caption}</span>
+      <span>{tr(caption)}</span>
       <CaretDown size={16} />
       <select
-        aria-label={title}
+        aria-label={tr(title)}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       >
@@ -42,13 +44,14 @@ function Picker({ title, value, children, onChange, caption }) {
 }
 
 function SortControl({ sort, desc, reorder, poll }) {
+  const tr = useText();
   const primary = poll ? "rank" : "spine";
   const direction = desc ? "降序" : "升序";
   return (
     <div className="sort-choice">
       <Picker
-        title="排序方式"
-        caption={sorts[sort]}
+        title={tr("排序方式")}
+        caption={tr(sorts[sort])}
         value={sort}
         onChange={(next) => reorder(next, next !== primary)}
       >
@@ -56,20 +59,19 @@ function SortControl({ sort, desc, reorder, poll }) {
           .filter(([key]) => key !== (poll ? "spine" : "rank"))
           .map(([key, title]) => (
             <option key={key} value={key}>
-              {title}
+              {tr(title)}
             </option>
           ))}
       </Picker>
       <button
         onClick={() => reorder(sort, !desc)}
-        aria-label={
-          sorts[sort] +
-          "当前" +
-          direction +
-          "，切换为" +
-          (desc ? "升序" : "降序")
-        }
-        title={direction + "，点击反转"}
+        aria-label={tr(
+          "{0}当前{1}，切换为{2}",
+          tr(sorts[sort]),
+          tr(direction),
+          desc ? tr("升序") : tr("降序"),
+        )}
+        title={tr(direction) + tr("，点击反转")}
       >
         {desc ? <ArrowDown size={19} /> : <ArrowUp size={19} />}
       </button>
@@ -100,6 +102,7 @@ export function CatalogueTools({
   searching,
   clearFilters,
 }) {
+  const tr = useText();
   const [shown, setShown] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const compare = useRef(null);
@@ -150,36 +153,38 @@ export function CatalogueTools({
         {(!!active.length || sorted) && (
           <div className="catalog-summary">
             <span role="status" aria-atomic="true">
-              {result}
+              {tr(result)}
             </span>
             {active.map(([title, remove]) => (
               <button
                 className="facet-remove"
                 key={title}
-                aria-label={"移除" + title}
+                aria-label={tr("移除") + tr(title)}
                 onClick={remove}
               >
-                {title}
+                {tr(title)}
                 <X size={13} />
               </button>
             ))}
             {sorted && (
               <button
                 className="facet-remove"
-                aria-label={
-                  sorts[sort] + (desc ? "降序" : "升序") + "，恢复默认排序"
-                }
-                title="恢复默认排序"
+                aria-label={tr(
+                  "{0}{1}，恢复默认排序",
+                  tr(sorts[sort]),
+                  desc ? tr("降序") : tr("升序"),
+                )}
+                title={tr("恢复默认排序")}
                 onClick={() => reorder(primary, false)}
               >
-                {sorts[sort]}{" "}
+                {tr(sorts[sort])}{" "}
                 {desc ? <ArrowDown size={14} /> : <ArrowUp size={14} />}
                 <X size={13} />
               </button>
             )}
             {!!active.length && (
               <button className="clear-facets" onClick={clearFilters}>
-                清除筛选
+                {tr("清除筛选")}
               </button>
             )}
           </div>
@@ -189,11 +194,11 @@ export function CatalogueTools({
           <button
             ref={compare}
             className="intersection-trigger"
-            aria-label="片单交集"
+            aria-label={tr("片单交集")}
             aria-controls={panelId}
             aria-expanded={expanded}
             data-active={comparing || undefined}
-            title="查看多份片单共同收录的电影"
+            title={tr("查看多份片单共同收录的电影")}
             onClick={() => {
               if (!expanded) {
                 const parent = compare.current.closest(".catalog-anchor");
@@ -215,7 +220,7 @@ export function CatalogueTools({
             }}
           >
             <Intersect size={19} weight="duotone" aria-hidden="true" />
-            <span>片单交集</span>
+            <span>{tr("片单交集")}</span>
             <CaretDown size={14} aria-hidden="true" />
           </button>
           <button
@@ -223,8 +228,8 @@ export function CatalogueTools({
             className="filter-trigger"
             aria-label={
               filters.length
-                ? "筛选与排序，已选 " + filters.length + " 项"
-                : "筛选与排序"
+                ? tr("筛选与排序，已选 {0} 项", filters.length)
+                : tr("筛选与排序")
             }
             popoverTarget={id}
             aria-controls={id}
@@ -232,7 +237,8 @@ export function CatalogueTools({
           >
             <SlidersHorizontal size={18} />
             <span>
-              筛选<span className="sort-label">与排序</span>
+              {tr("筛选")}
+              <span className="sort-label">{tr("与排序")}</span>
             </span>
             {!!filters.length && <b>{filters.length}</b>}
             <CaretDown size={14} />
@@ -269,7 +275,7 @@ export function CatalogueTools({
         id={id}
         popover="auto"
         role="group"
-        aria-label="筛选与排序"
+        aria-label={tr("筛选与排序")}
         onToggle={(e) => {
           const open = e.newState === "open";
           setShown(open);
@@ -288,9 +294,9 @@ export function CatalogueTools({
         }}
       >
         <div className="filter-head">
-          <strong>筛选与排序</strong>
+          <strong>{tr("筛选与排序")}</strong>
           <button
-            aria-label="收起筛选"
+            aria-label={tr("收起筛选")}
             popoverTarget={id}
             popoverTargetAction="hide"
           >
@@ -301,7 +307,7 @@ export function CatalogueTools({
           ref={scopes}
           className="filter-scopes"
           role="group"
-          aria-label="观看状态"
+          aria-label={tr("观看状态")}
         >
           {[
             "全部",
@@ -315,7 +321,7 @@ export function CatalogueTools({
               aria-pressed={state === name}
               onClick={() => watchState(name)}
             >
-              {name}
+              {tr(name)}
             </button>
           ))}
         </div>
@@ -333,9 +339,9 @@ export function CatalogueTools({
               aria-pressed={cc}
               onClick={() => toggleList("criterion")}
             >
-              CC 收录
+              {tr("CC 收录")}
             </button>
-            {poll.note && <span className="poll-ties">{poll.note}</span>}
+            {poll.note && <span className="poll-ties">{tr(poll.note)}</span>}
           </div>
         )}
         <div className="filter-fields">
@@ -343,23 +349,23 @@ export function CatalogueTools({
             const values = key === "month" ? months : options[key];
             return (
               <div key={key} className="facet-field">
-                <span>{title}</span>
+                <span>{tr(title)}</span>
                 <Picker
-                  title={title}
+                  title={tr(title)}
                   value={facets[key]}
                   caption={
                     facets[key]
                       ? display(key, facets[key])
                       : key === "month" && !months.length
-                        ? "暂无记录"
-                        : "不限"
+                        ? tr("暂无记录")
+                        : tr("不限")
                   }
                   onChange={(value) => change(key, value)}
                 >
-                  <option value="">不限</option>
+                  <option value="">{tr("不限")}</option>
                   {values.map((value) => (
                     <option key={value} value={value}>
-                      {key === "month" ? stamp(value) : value}
+                      {key === "month" ? tr(stamp(value)) : tr(value)}
                     </option>
                   ))}
                 </Picker>
@@ -368,7 +374,7 @@ export function CatalogueTools({
           })}
         </div>
         <div className="filter-order">
-          <span>排序</span>
+          <span>{tr("排序")}</span>
           <SortControl sort={sort} desc={desc} reorder={reorder} poll={poll} />
         </div>
         {!poll && !comparing && (
@@ -376,10 +382,10 @@ export function CatalogueTools({
             className="unfold"
             aria-pressed={facets.unfold}
             onClick={() => change("unfold", !facets.unfold)}
-            title="按单片查看，同一部只列一次"
+            title={tr("按单片查看，同一部只列一次")}
           >
             <span>{facets.unfold && <Check size={14} weight="bold" />}</span>
-            展开套装
+            {tr("展开套装")}
           </button>
         )}
         {ratingSort && state === "套装" && (
@@ -387,14 +393,14 @@ export function CatalogueTools({
             className="clear-facets"
             onClick={() => change("unfold", true)}
           >
-            套装无总分，按单片查看
+            {tr("套装无总分，按单片查看")}
           </button>
         )}
         {ratingSort && state !== "套装" && (
           <p className="rating-caption">
-            {rated} 部有评分 · {sort === "imdb" ? "IMDb" : "豆瓣"}快照{" "}
-            {stamp(snapshots[sort])} · 缺分置后
-            {sort === "douban" && " · 单片日期见详情"}
+            {rated} {tr("部有评分 ·")} {sort === "imdb" ? "IMDb" : tr("豆瓣")}
+            {tr("快照")} {stamp(snapshots[sort])} {tr("· 缺分置后")}
+            {sort === "douban" && tr(" · 单片日期见详情")}
           </p>
         )}
         <div className="filter-foot">
@@ -406,11 +412,11 @@ export function CatalogueTools({
               reorder(primary, false);
             }}
           >
-            重置
+            {tr("重置")}
           </button>
           <button popoverTarget={id} popoverTargetAction="hide">
             <span aria-live="polite" aria-atomic="true">
-              查看 {result}
+              {tr("查看")} {tr(result)}
             </span>
           </button>
         </div>

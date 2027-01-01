@@ -1,3 +1,4 @@
+import { useText } from "./Language.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -40,13 +41,14 @@ function Still({
   showingSlips,
   startSlip,
 }) {
+  const tr = useText();
   const { color, ink } = edition(film);
   const image = film.poll?.still ?? backdrop(film);
   const Icon = categories[entry.type] || categories.一句话;
   return (
     <aside
       className="still"
-      aria-label={showingSlips ? "重看夹笺" : "这次观看"}
+      aria-label={showingSlips ? tr("重看夹笺") : tr("这次观看")}
     >
       <div
         className="still-frame"
@@ -62,7 +64,7 @@ function Still({
         {image && <Artwork kind="backdrop" src={image} />}
       </div>
       <div className="still-caption" key={entry.key}>
-        <div className="eyebrow">{editionLabel(film)}</div>
+        <div className="eyebrow">{tr(editionLabel(film))}</div>
         <h2 lang="en" title={film.title}>
           {film.title}
         </h2>
@@ -76,11 +78,17 @@ function Still({
         </div>
         <div className="still-diary">
           <span>
-            {showingSlips && "最近观看"}
-            <time dateTime={entry.date || undefined}>{stamp(entry.date)}</time>
-            {ordinal && (ordinal > 1 ? "第 " + ordinal + " 次观看" : "初看")}
+            {showingSlips && tr("最近观看")}
+            <time dateTime={entry.date || undefined}>
+              {tr(stamp(entry.date))}
+            </time>
+            {ordinal &&
+              (ordinal > 1 ? tr("第 {0} 次观看", ordinal) : tr("初看"))}
             {!showingSlips && (entry.source || entry.fromReview) && (
-              <span>来自{entry.fromReview ? "豆瓣短评" : entry.source}</span>
+              <span>
+                {tr("来自")}
+                {entry.fromReview ? tr("豆瓣短评") : tr(entry.source)}
+              </span>
             )}
           </span>
           {slip && (
@@ -99,16 +107,17 @@ function Still({
         <div className="still-actions">
           {showingSlips ? (
             <button onClick={() => (slip ? choose(film) : startSlip(film))}>
-              {slip ? "查看与编辑夹笺" : "给这部电影写夹笺"} <ArrowRight />
+              {slip ? tr("查看与编辑夹笺") : tr("给这部电影写夹笺")}{" "}
+              <ArrowRight />
             </button>
           ) : (
             <>
               <button onClick={() => edit(entry)}>
                 <PencilSimple />
-                {entry.note ? "编辑札记" : "写一则札记"}
+                {entry.note ? tr("编辑札记") : tr("写一则札记")}
               </button>
               <button onClick={() => choose(film, entry)}>
-                查看影片记录 <ArrowRight />
+                {tr("查看影片记录")} <ArrowRight />
               </button>
             </>
           )}
@@ -129,6 +138,7 @@ export function Journey({
   rewatchSlips,
   startSlip,
 }) {
+  const tr = useText();
   const [filter, setFilter] = useState("all");
   const showingSlips = filter === "slips";
   const [year, setYear] = useState("");
@@ -201,18 +211,22 @@ export function Journey({
     return (
       <section className="journey-empty">
         <div className="eyebrow">VIEWING DIARY</div>
-        <h1>观影历程</h1>
-        <p>从第一部看过的电影开始。同步豆瓣的「看过」，或在片目中手动记录。</p>
+        <h1>{tr("观影历程")}</h1>
+        <p>
+          {tr(
+            "从第一部看过的电影开始。同步豆瓣的「看过」，或在片目中手动记录。",
+          )}
+        </p>
         <button className="outline" onClick={sync}>
-          同步豆瓣
+          {tr("同步豆瓣")}
         </button>
         <button onClick={browse}>
-          浏览全部片目 <ArrowRight />
+          {tr("浏览全部片目")} <ArrowRight />
         </button>
       </section>
     );
   return (
-    <section className="journey" aria-label="观影历程">
+    <section className="journey" aria-label={tr("观影历程")}>
       <Still
         row={still}
         showingSlips={showingSlips}
@@ -223,12 +237,12 @@ export function Journey({
       />
       <div className="chronicle">
         <div className="journey-head">
-          <h1>观影历程</h1>
+          <h1>{tr("观影历程")}</h1>
           <span role="status">
-            {demo && "示例 · "}
+            {demo && tr("示例 · ")}
             {showingSlips
-              ? total + " 张夹笺 · 按最近观看"
-              : films + " 部电影 / " + total + " 次观看"}
+              ? total + tr(" 张夹笺 · 按最近观看")
+              : tr("{0} 部电影 / {1} 次观看", films, total)}
           </span>
         </div>
         <div className="journey-bar" ref={bar}>
@@ -245,23 +259,23 @@ export function Journey({
                   weight={showingSlips ? "fill" : "regular"}
                 />
               )}
-              {name}
+              {tr(name)}
               {id === "slips" && slipCount > 0 && <small>{slipCount}</small>}
             </button>
           ))}
           <label className={year ? "month accent" : "month"}>
             <CalendarBlank size={19} />
-            {year ? yearName(year) : "全部年份"}
+            {year ? yearName(year) : tr("全部年份")}
             <CaretDown size={16} />
             <select
-              aria-label={showingSlips ? "最近观看年份" : "观看年份"}
+              aria-label={showingSlips ? tr("最近观看年份") : tr("观看年份")}
               value={year}
               onChange={(e) => change(filter, e.target.value)}
             >
-              <option value="">全部年份</option>
+              <option value="">{tr("全部年份")}</option>
               {years.map((y) => (
                 <option value={y} key={y}>
-                  {yearName(y)}
+                  {tr(yearName(y))}
                 </option>
               ))}
             </select>
@@ -272,10 +286,11 @@ export function Journey({
             <section className="journey-year" key={group.year}>
               <h2>
                 <span className={group.year === "unknown" ? "undated" : ""}>
-                  {yearName(group.year)}
+                  {tr(yearName(group.year))}
                 </span>
                 <small>
-                  {group.rows.length} {showingSlips ? "张夹笺" : "次观看"}
+                  {group.rows.length}{" "}
+                  {showingSlips ? tr("张夹笺") : tr("次观看")}
                 </small>
               </h2>
               <ol>
@@ -289,14 +304,14 @@ export function Journey({
                         className="watch-entry"
                         data-record={entry.key}
                         aria-label={[
-                          (slip ? "最近观看 " : "") + stamp(entry.date),
+                          (slip ? tr("最近观看 ") : "") + tr(stamp(entry.date)),
                           label(film),
-                          ordinal > 1 && "第 " + ordinal + " 次观看",
+                          ordinal > 1 && tr("第 {0} 次观看", ordinal),
                           slip || entry.note,
-                          slip ? "查看与编辑夹笺" : "查看影片记录",
+                          slip ? tr("查看与编辑夹笺") : tr("查看影片记录"),
                         ]
                           .filter(Boolean)
-                          .join("，")}
+                          .join(tr("，"))}
                         aria-current={active?.entry === entry || undefined}
                         onPointerEnter={(e) => {
                           if (e.pointerType !== "mouse") return;
@@ -334,16 +349,17 @@ export function Journey({
                         </span>
                         {ordinal > 1 ? (
                           <span className="rewatched">
-                            <ArrowCounterClockwise size={16} />第 {ordinal} 次
+                            <ArrowCounterClockwise size={16} />
+                            {tr("第 {0} 次", ordinal)}
                           </span>
                         ) : (
                           <span className="watch-spine">
                             {film.poll
                               ? (film.poll.tied ? "=" : "") +
                                 film.poll.rank +
-                                " 名"
+                                tr(" 名")
                               : entry.memberKey
-                                ? "套内"
+                                ? tr("套内")
                                 : "#" + pad(entry.spine)}
                           </span>
                         )}
@@ -360,29 +376,33 @@ export function Journey({
           <div className="empty">
             {showingSlips ? (
               <>
-                这个片单里还没有重看夹笺。
-                <p>打开一部看过的电影，给下次重看的自己留句话。</p>
+                {tr("这个片单里还没有重看夹笺。")}
+                <p>{tr("打开一部看过的电影，给下次重看的自己留句话。")}</p>
                 <button onClick={() => startSlip(filmFor(index, still.entry))}>
-                  给《{label(filmFor(index, still.entry))}》写夹笺{" "}
-                  <BookmarkSimple />
+                  {tr("给《")}
+                  {label(filmFor(index, still.entry))}
+                  {tr("》写夹笺")} <BookmarkSimple />
                 </button>
               </>
             ) : filter === "notes" ? (
               <>
-                还没有写下札记。
+                {tr("还没有写下札记。")}
                 <button onClick={() => edit(still.entry)}>
-                  给最近看过的《{label(filmFor(index, still.entry))}
-                  》写札记 <PencilSimple />
+                  {tr("给最近看过的《")}
+                  {label(filmFor(index, still.entry))}
+                  {tr("》写札记")} <PencilSimple />
                 </button>
               </>
             ) : (
               <>
-                还没有重看记录。
-                <p>可以在影片记录里点「记重看」，保留每次观看的感受。</p>
+                {tr("还没有重看记录。")}
+                <p>
+                  {tr("可以在影片记录里点「记重看」，保留每次观看的感受。")}
+                </p>
               </>
             )}
             <button onClick={() => change("all", "")}>
-              查看全部观看 <ArrowRight />
+              {tr("查看全部观看")} <ArrowRight />
             </button>
           </div>
         )}

@@ -1,3 +1,4 @@
+import { useText } from "./Language.jsx";
 import { useLayoutEffect, useRef } from "react";
 import {
   ArrowUpRight,
@@ -124,6 +125,7 @@ function SeriesTitle({ show }) {
 }
 
 function SeasonStrip({ show, state, season, select }) {
+  const tr = useText();
   const strip = useRef();
   const crowded = show.ids.length > 7;
   useLayoutEffect(() => {
@@ -148,7 +150,7 @@ function SeasonStrip({ show, state, season, select }) {
     <div className="tv-volume-row">
       {crowded && (
         <button
-          aria-label="上一季"
+          aria-label={tr("上一季")}
           disabled={season === 1}
           onClick={() => move(-1)}
         >
@@ -159,7 +161,7 @@ function SeasonStrip({ show, state, season, select }) {
         ref={strip}
         className="tv-volumes"
         role="group"
-        aria-label="选择收录季"
+        aria-label={tr("选择收录季")}
         onKeyDown={(e) => {
           if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
             e.preventDefault();
@@ -183,20 +185,20 @@ function SeasonStrip({ show, state, season, select }) {
                   : s.wish
                     ? "想看"
                     : s.unresolved
-                      ? "豆瓣待核对"
+                      ? tr("豆瓣待核对")
                       : "暂无记录");
           return (
             <button
               key={s.n}
-              title={label}
-              aria-label={label}
+              title={tr(label)}
+              aria-label={tr(label)}
               aria-pressed={s.n === season}
               data-suggested={s.suggested || undefined}
               className={s.seen ? "watched" : s.episode ? "watching" : ""}
               onClick={() => select(s.n)}
             >
-              <span>{show.whole ? "全" : era?.[1] || "S"}</span>
-              <b>{show.whole ? "剧" : String(position).padStart(2, "0")}</b>
+              <span>{show.whole ? tr("全") : era?.[1] || "S"}</span>
+              <b>{show.whole ? tr("剧") : String(position).padStart(2, "0")}</b>
               {s.seen ? (
                 <Check size={13} weight="bold" />
               ) : s.episode ? (
@@ -214,7 +216,7 @@ function SeasonStrip({ show, state, season, select }) {
       </div>
       {crowded && (
         <button
-          aria-label="下一季"
+          aria-label={tr("下一季")}
           disabled={season === show.ids.length}
           onClick={() => move(1)}
         >
@@ -239,6 +241,7 @@ export function SeriesDetail({
   index,
   total,
 }) {
+  const tr = useText();
   const { show, source } = row;
   const edition = seriesEdition(show, season);
   const selected = state.seasons[season - 1];
@@ -251,7 +254,7 @@ export function SeriesDetail({
     ? [source, ...show.sources.filter((item) => item !== source)]
     : show.sources;
   return (
-    <section className="tv-feature" aria-label="所选剧集">
+    <section className="tv-feature" aria-label={tr("所选剧集")}>
       <div className="tv-back" key={edition.back || show.id} aria-hidden="true">
         <div className="tv-fallback">
           <SeriesCover
@@ -266,12 +269,16 @@ export function SeriesDetail({
       </div>
       <div className="tv-feature-copy" key={row.key}>
         <div className="tv-meta">
-          <b>{regionName(show)}</b>
-          <span>{edition.year} 首播</span>
+          <b>{tr(regionName(show))}</b>
+          <span>
+            {edition.year} {tr("首播")}
+          </span>
           {source && !within ? (
-            <span>入选的是 {scopeName(show, source)}</span>
+            <span>
+              {tr("入选的是")} {tr(scopeName(show, source))}
+            </span>
           ) : (
-            show.genre && <span>{show.genre}</span>
+            show.genre && <span>{tr(show.genre)}</span>
           )}
         </div>
         <SeriesTitle show={edition} />
@@ -280,7 +287,7 @@ export function SeriesDetail({
             <button
               key={item.list + ":" + item.rank}
               aria-pressed={!!within && source === item}
-              title={"在榜单中定位 · " + sourceTitle(show, item)}
+              title={tr("在榜单中定位 · ") + tr(sourceTitle(show, item))}
               onClick={() =>
                 locate(
                   show,
@@ -289,7 +296,7 @@ export function SeriesDetail({
                 )
               }
             >
-              {badge(show, item)}
+              {tr(badge(show, item))}
             </button>
           ))}
         </div>
@@ -304,13 +311,15 @@ export function SeriesDetail({
           />
           <div className="tv-log">
             <div className="tv-season-title">
-              <strong>{exact ? scopeName(show, source) : caption}</strong>
+              <strong>
+                {exact ? tr(scopeName(show, source)) : tr(caption)}
+              </strong>
               {show.volumes?.[season]?.[0] > 0 && (
                 <span>{show.volumes[season][0]}</span>
               )}
               {show.ids.length > 1 && (
                 <span>
-                  已看 {state.seen} / {show.ids.length} 季
+                  {tr("已看")} {state.seen} / {show.ids.length} {tr("季")}
                 </span>
               )}
             </div>
@@ -318,36 +327,40 @@ export function SeriesDetail({
               {selected.seen ? (
                 <>
                   <Check size={16} weight="bold" />
-                  {show.whole ? "整剧记录" : exact ? "已看本季" : "已看"} ·{" "}
-                  {stamp(selected.latest)}
+                  {show.whole
+                    ? tr("整剧记录")
+                    : exact
+                      ? tr("已看本季")
+                      : tr("已看")}{" "}
+                  · {tr(stamp(selected.latest))}
                   {selected.entries.length > 1 &&
-                    " · " + selected.entries.length + " 次"}
+                    " · " + selected.entries.length + tr(" 次")}
                 </>
               ) : selected.episode ? (
                 <button
                   onClick={track}
-                  title={cloud ? "调整追剧进度" : "调整本机进度"}
+                  title={cloud ? tr("调整追剧进度") : tr("调整本机进度")}
                 >
-                  看到 {selected.episode}
-                  {episodes ? " / " + episodes : ""} 集{" "}
+                  {tr("看到")} {selected.episode}
+                  {episodes ? " / " + episodes : ""} {tr("集")}{" "}
                   <PencilSimpleLine size={15} />
                 </button>
               ) : selected.wish ? (
                 <>
                   <BookmarkSimple weight="fill" size={15} />
-                  豆瓣想看
+                  {tr("豆瓣想看")}
                 </>
               ) : linked ? (
-                "暂无观看记录"
+                tr("暂无观看记录")
               ) : (
-                "豆瓣待核对"
+                tr("豆瓣待核对")
               )}
             </div>
           </div>
         </div>
         <div className="tv-actions">
           {!selected.seen && !selected.episode && (
-            <button onClick={track}>记进度</button>
+            <button onClick={track}>{tr("记进度")}</button>
           )}
           <button onClick={() => edit({ show, record: selected })}>
             {selected.seen ? (
@@ -357,31 +370,32 @@ export function SeriesDetail({
             )}
             {selected.seen
               ? show.whole
-                ? "观剧札记"
-                : "本季札记"
+                ? tr("观剧札记")
+                : tr("本季札记")
               : selected.episode
-                ? "看完补记"
+                ? tr("看完补记")
                 : cloud
-                  ? "补记看过"
-                  : "本机补记"}
+                  ? tr("补记看过")
+                  : tr("本机补记")}
           </button>
           <a href={subjectLink(show, season, selected.id)} {...external}>
-            {linked ? "豆瓣条目" : "豆瓣搜索"} <ArrowUpRight size={16} />
+            {linked ? tr("豆瓣条目") : tr("豆瓣搜索")}{" "}
+            <ArrowUpRight size={16} />
           </a>
           <button
             className={"tv-bind" + (selected.suggested ? " suggested" : "")}
-            aria-label="核对本季豆瓣关联"
-            title="核对本季豆瓣关联"
+            aria-label={tr("核对本季豆瓣关联")}
+            title={tr("核对本季豆瓣关联")}
             onClick={match}
           >
             <LinkSimple size={18} />
             {selected.custom
-              ? "已调整"
+              ? tr("已调整")
               : selected.suggested
-                ? "核对建议"
+                ? tr("核对建议")
                 : linked
-                  ? "纠错"
-                  : "关联"}
+                  ? tr("纠错")
+                  : tr("关联")}
           </button>
           <Player
             key={row.key + ":" + season + ":" + selected.episode}
@@ -405,17 +419,17 @@ export function SeriesDetail({
         <button
           onClick={() => step(-1)}
           disabled={!index}
-          aria-label="上一部剧"
+          aria-label={tr("上一部剧")}
         >
           <CaretLeft />
         </button>
         <span>
-          浏览 {index + 1} <i>/</i> {total}
+          {tr("浏览")} {index + 1} <i>/</i> {total}
         </span>
         <button
           onClick={() => step(1)}
           disabled={index + 1 >= total}
-          aria-label="下一部剧"
+          aria-label={tr("下一部剧")}
         >
           <CaretRight />
         </button>

@@ -3107,6 +3107,73 @@ test("SERIES 在同剧两届之间切换，奖项跟随选定季，追剧历程�
   );
 });
 
+test("追剧历程默认全部，按具体季筛选，未入榜可打开收藏再原位返回", async (t) => {
+  const original = JSON.stringify({
+    local: [],
+    wishes: [],
+    bindings: {},
+    synced: [
+      { id: "2373195", title: "绝命毒师 第一季", date: "2024-09-25" },
+      {
+        id: "82000001",
+        title: "海湾",
+        medium: "series",
+        date: "2023-01-02",
+        rewatches: [{ date: "2025-08-08", note: "海边的风" }],
+      },
+      { id: "1291557", title: "花样年华", medium: "film", date: "2026-01-02" },
+    ],
+    syncedWishes: [
+      {
+        id: "82000002",
+        title: "想看剧集",
+        medium: "series",
+        date: "2026-01-08",
+      },
+    ],
+  });
+  const values = new Map([
+    ["afterimage.v1.catalogueSource", JSON.stringify("series")],
+    [personal, original],
+  ]);
+  const { find, click, page, type } = await tvTab(t, values);
+  const button = (name) =>
+    find('.tv-history-summary [aria-label="' + name + '"]');
+  const count = () => page.document.querySelectorAll(".tv-entry").length;
+  click("追剧历程");
+  await waitFor(t, () => assert.equal(count(), 3));
+  assert.equal(button("全部").getAttribute("aria-pressed"), "true");
+  assert.equal(button("全部").querySelector("span").textContent, "2");
+  assert.equal(button("未入榜").querySelector("span").textContent, "1");
+  assert.match(find(".tv-entry").textContent, /海边的风/);
+  button("已入榜").click();
+  await waitFor(t, () => assert.equal(count(), 1));
+  assert.match(find(".tv-entry").textContent, /绝命毒师/);
+  button("未入榜").click();
+  await waitFor(t, () => assert.equal(count(), 2));
+  type(".tv-journal input", "海边");
+  await waitFor(t, () => assert.equal(count(), 1));
+  find(".tv-entry").click();
+  await waitFor(t, () =>
+    assert.equal(find(".archive-detail h2")?.textContent, "海湾"),
+  );
+  assert.match(
+    find('.archive-detail li[aria-current="true"]').textContent,
+    /重看.*海边的风/,
+  );
+  assert.equal(find(".archive-detail a").href, origin + "/subject/82000001/");
+  find("dialog .close").click();
+  await waitFor(t, () => assert.ok(!find("dialog")));
+  assert.equal(button("未入榜").getAttribute("aria-pressed"), "true");
+  assert.equal(find(".tv-journal input").value, "海边");
+  button("已入榜").click();
+  await waitFor(t, () => assert.ok(find(".tv-blank")));
+  click("清除筛选");
+  await waitFor(t, () => assert.equal(count(), 3));
+  assert.equal(button("全部").getAttribute("aria-pressed"), "true");
+  assert.equal(values.get(personal), original);
+});
+
 test("SERIES 未入选的季从追剧历程打开时不冒用另一季的奖项，跨榜结果只统计命中剧", async (t) => {
   const { find, click, page, type } = await tvTab(
     t,

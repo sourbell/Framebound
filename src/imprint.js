@@ -1,20 +1,78 @@
 import css from "./imprint.css?inline";
 
+// Kept separate from the library dictionaries so Douban pages only load
+// the handful of labels used by the imprint.
+const copy = {
+  "zh-CN": {
+    title: "帧藏印记",
+    short: "帧藏",
+    linkTitle: "在帧藏查看这部电影和我的记录",
+    linkText: "我的记录 ↗",
+    open: "在帧藏打开 ",
+    inBox: " 套装内单片 ",
+    tieName: "并列",
+    setName: "CC 套装",
+    captions: ["Criterion", "BFI 影评人", "BFI 导演", "TSPDT"],
+    titles: [
+      "Criterion Collection",
+      "BFI 2022 影评人榜",
+      "BFI 2022 导演榜",
+      "TSPDT 2026 千片榜",
+    ],
+  },
+  "zh-TW": {
+    title: "幀藏印記",
+    short: "幀藏",
+    linkTitle: "在幀藏檢視這部電影和我的紀錄",
+    linkText: "我的紀錄 ↗",
+    open: "在幀藏開啟 ",
+    inBox: " 套裝內單片 ",
+    tieName: "並列",
+    setName: "CC 套裝",
+    captions: ["Criterion", "BFI 影評人", "BFI 導演", "TSPDT"],
+    titles: [
+      "Criterion Collection",
+      "BFI 2022 影評人榜",
+      "BFI 2022 導演榜",
+      "TSPDT 2026 千片榜",
+    ],
+  },
+  en: {
+    title: "Framebound lists",
+    short: "",
+    linkTitle: "View this film and my history in Framebound",
+    linkText: "My history ↗",
+    open: "Open in Framebound: ",
+    inBox: " box set ",
+    tieName: "tied",
+    setName: "CC box set",
+    captions: ["Criterion", "BFI Critics", "BFI Directors", "TSPDT"],
+    titles: [
+      "Criterion Collection",
+      "BFI 2022 Critics’ poll",
+      "BFI 2022 Directors’ poll",
+      "TSPDT 2026 Top 1,000",
+    ],
+  },
+};
 const channels = [
-  ["criterion", "Criterion", "Criterion Collection"],
-  ["bfi-2022-critics", "BFI 影评人", "BFI 2022 影评人榜"],
-  ["bfi-2022-directors", "BFI 导演", "BFI 2022 导演榜"],
-  ["tspdt-1000", "TSPDT", "TSPDT 2026 千片榜"],
+  "criterion",
+  "bfi-2022-critics",
+  "bfi-2022-directors",
+  "tspdt-1000",
 ];
 
-function link(id, source, label) {
+function link(id, source) {
   const a = document.createElement("a");
   a.href = "https://movie.douban.com/framebound#subject/" + id + "/" + source;
   a.target = "_blank";
   a.rel = "noopener noreferrer";
-  a.title = label;
-  a.setAttribute("aria-label", label);
   return a;
+}
+
+function describe(a, text) {
+  a.title = text;
+  a.setAttribute("aria-label", text);
 }
 
 // Called on ordinary pages only. No user state or network requests here.
@@ -37,32 +95,24 @@ export function addImprint() {
   const style = document.createElement("style");
   style.textContent = css;
   const nav = document.createElement("nav");
-  nav.setAttribute("aria-label", "帧藏印记");
   const head = document.createElement("div");
   const brand = document.createElement("strong");
-  brand.textContent = "帧藏";
   const word = document.createElement("em");
   word.textContent = "Framebound";
-  const diary = link(id, "diary", "在帧藏查看这部电影和我的记录");
-  diary.textContent = "我的记录 ↗";
+  const diary = link(id, "diary");
   head.append(brand, word, diary);
   const places = document.createElement("div");
+  const labels = [];
   for (const [i, rank] of ranks.entries()) {
     if (!rank) continue;
-    const [source, caption, title] = channels[i];
+    const source = channels[i];
     const box = i === 0 && rank < 0;
     const tie = i !== 0 && rank < 0;
     const number = "#" + Math.abs(rank);
-    const a = link(
-      id,
-      source,
-      "在帧藏打开 " +
-        title +
-        (box ? " 套装内单片 " : tie ? " 并列 " : " ") +
-        number,
-    );
+    const a = link(id, source);
     const name = document.createElement("span");
-    name.textContent = box ? "CC 套装" : caption;
+    const caption = document.createTextNode("");
+    name.append(caption);
     if (i) {
       const year = document.createElement("small");
       year.textContent = i === 3 ? "2026" : "2022";
@@ -70,15 +120,34 @@ export function addImprint() {
     }
     const value = document.createElement("b");
     value.textContent = number;
-    if (tie) {
-      const marker = document.createElement("small");
-      marker.textContent = "并列";
-      value.append(marker);
-    }
+    const marker = tie && document.createElement("small");
+    if (marker) value.append(marker);
+    labels.push(({ open, inBox, setName, tieName, captions, titles }) => {
+      caption.textContent = box ? setName : captions[i];
+      describe(
+        a,
+        open +
+          titles[i] +
+          (box ? inBox : tie ? " " + tieName + " " : " ") +
+          number,
+      );
+      if (marker) marker.textContent = tieName;
+    });
     a.append(name, value);
     places.append(a);
   }
   nav.append(head, places);
   imprint.append(style, nav);
+  function render(locale) {
+    const { title, short, linkTitle, linkText } = copy[locale];
+    imprint.lang = locale;
+    nav.setAttribute("aria-label", title);
+    brand.textContent = short;
+    describe(diary, linkTitle);
+    diary.textContent = linkText;
+    for (const update of labels) update(copy[locale]);
+  }
+  render("zh-CN");
   info.after(imprint);
+  return render;
 }

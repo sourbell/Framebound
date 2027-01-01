@@ -1,3 +1,4 @@
+import { useText } from "./Language.jsx";
 import { useState, useRef, useLayoutEffect } from "react";
 import {
   ArrowRight,
@@ -28,6 +29,7 @@ function initialDraft(show, record, repeat = false) {
 }
 
 export function SeasonDiary({ edit, data, save, close, api, cloud }) {
+  const tr = useText();
   const place = cloud ? "帧藏" : "本机";
   const { show, entryKey } = edit;
   const [snapshot, setSnapshot] = useState(edit.original);
@@ -44,7 +46,7 @@ export function SeasonDiary({ edit, data, save, close, api, cloud }) {
   const [error, setError] = useState("");
   const [selected, select] = useState(entryKey);
   const section = useRef(null);
-  const title = show.cn + " · " + seasonName(show, record.n);
+  const title = show.cn + " · " + tr(seasonName(show, record.n));
   const target = reviewTarget(snapshot, record);
   const stale = data !== snapshot;
   const problem = stale ? "片库已在其他页面更新，请关闭后重新打开。" : error;
@@ -84,8 +86,8 @@ export function SeasonDiary({ edit, data, save, close, api, cloud }) {
       reset(null);
       setMessage(
         removing
-          ? "已移除" + place + "编辑，豆瓣原记录未改动。"
-          : "已保存到" + place + "，未写入豆瓣。",
+          ? tr("已移除{0}编辑，豆瓣原记录未改动。", tr(place))
+          : tr("已保存到{0}，未写入豆瓣。", tr(place)),
       );
     } catch (e) {
       setError(e.message);
@@ -131,7 +133,7 @@ export function SeasonDiary({ edit, data, save, close, api, cloud }) {
       ) : (
         <div ref={section} className="tv-form tv-diary">
           <div className="eyebrow">
-            SERIES　/　{show.whole ? "观剧札记" : "本季札记"}
+            SERIES　/　{show.whole ? tr("观剧札记") : tr("本季札记")}
           </div>
           <div className="tv-pair">
             <SeriesCover
@@ -143,32 +145,34 @@ export function SeasonDiary({ edit, data, save, close, api, cloud }) {
               <h2>{title}</h2>
               <small>
                 {record.seen
-                  ? "观看 " + record.entries.length + " 次"
-                  : "补记初看"}
-                {record.id ? " · 豆瓣 #" + record.id : " · 未关联豆瓣"}
+                  ? tr("观看 {0} 次", record.entries.length)
+                  : tr("补记初看")}
+                {record.id ? tr(" · 豆瓣 #") + record.id : tr(" · 未关联豆瓣")}
               </small>
             </div>
           </div>
           {discarding ? (
             <div>
-              <p role="alert">札记还没有保存，要放弃这次修改吗？</p>
+              <p role="alert">{tr("札记还没有保存，要放弃这次修改吗？")}</p>
               <div className="footer">
                 <button className="delete" onClick={leaveDraft}>
-                  放弃修改
+                  {tr("放弃修改")}
                 </button>
                 <button autoFocus className="primary" onClick={cancel}>
-                  继续编辑
+                  {tr("继续编辑")}
                 </button>
               </div>
             </div>
           ) : draft ? (
             <form onSubmit={submit}>
               {removing ? (
-                <p>移除这次{place}记录？已同步的豆瓣原文不会删除。</p>
+                <p>
+                  {tr("移除这次{0}记录？已同步的豆瓣原文不会删除。", tr(place))}
+                </p>
               ) : (
                 <>
                   <label>
-                    {draft.repeat ? "重看日期" : "初看日期"}
+                    {draft.repeat ? tr("重看日期") : tr("初看日期")}
                     <input
                       type="date"
                       value={draft.date}
@@ -182,11 +186,11 @@ export function SeasonDiary({ edit, data, save, close, api, cloud }) {
                     />
                   </label>
                   <label>
-                    这次的感想
+                    {tr("这次的感想")}
                     <textarea
                       autoFocus
                       rows={4}
-                      placeholder="选填，给下次重看的自己"
+                      placeholder={tr("选填，给下次重看的自己")}
                       maxLength={1200}
                       value={draft.note}
                       onChange={(e) =>
@@ -196,15 +200,15 @@ export function SeasonDiary({ edit, data, save, close, api, cloud }) {
                   </label>
                   <small>
                     {draft.repeat
-                      ? "这次重看会单独保留。"
+                      ? tr("这次重看会单独保留。")
                       : record.synced
-                        ? "只调整" + place + "显示，保留豆瓣原记录。"
-                        : "保存后会计入已看。"}
-                    不自动写入豆瓣。
+                        ? tr("只调整{0}显示，保留豆瓣原记录。", tr(place))
+                        : tr("保存后会计入已看。")}
+                    {tr("不自动写入豆瓣。")}
                   </small>
                 </>
               )}
-              {problem && <p role="alert">{problem}</p>}
+              {problem && <p role="alert">{tr(problem)}</p>}
               <div className="footer">
                 {draft.local && !removing && (
                   <button
@@ -215,14 +219,14 @@ export function SeasonDiary({ edit, data, save, close, api, cloud }) {
                       setRemoving(true);
                     }}
                   >
-                    移除{place}札记
+                    {tr("移除{0}札记", tr(place))}
                   </button>
                 )}
                 <button type="button" onClick={cancel}>
-                  取消
+                  {tr("取消")}
                 </button>
                 <button className="primary" disabled={stale} type="submit">
-                  {removing ? "确认移除" : "保存到" + place}
+                  {removing ? tr("确认移除") : tr("保存到") + tr(place)}
                 </button>
               </div>
             </form>
@@ -230,10 +234,10 @@ export function SeasonDiary({ edit, data, save, close, api, cloud }) {
             <>
               {message && (
                 <p role="status">
-                  <Check size={16} /> {message}
+                  <Check size={16} /> {tr(message)}
                 </p>
               )}
-              {problem && <p role="alert">{problem}</p>}
+              {problem && <p role="alert">{tr(problem)}</p>}
               <div className="tv-visits">
                 {record.entries.map((e) => (
                   <button
@@ -247,18 +251,19 @@ export function SeasonDiary({ edit, data, save, close, api, cloud }) {
                     disabled={stale}
                   >
                     <span>
-                      <time>{stamp(e.date)}</time>　{e.repeat ? "重看" : "初看"}{" "}
-                      · {e.local ? place : "豆瓣"}
+                      <time>{tr(stamp(e.date))}</time>　
+                      {e.repeat ? tr("重看") : tr("初看")} ·{" "}
+                      {e.local ? tr(place) : tr("豆瓣")}
                     </span>
                     <PencilSimpleLine size={18} />
-                    <strong>{e.note || "补一句感想"}</strong>
+                    <strong>{e.note || tr("补一句感想")}</strong>
                   </button>
                 ))}
               </div>
               <div className="footer">
                 {api && target && (
                   <button disabled={stale} onClick={() => setReview(true)}>
-                    预览豆瓣短评 <ArrowRight size={16} />
+                    {tr("预览豆瓣短评")} <ArrowRight size={16} />
                   </button>
                 )}
                 <button
@@ -266,20 +271,22 @@ export function SeasonDiary({ edit, data, save, close, api, cloud }) {
                   disabled={stale}
                   onClick={() => reset(initialDraft(show, record, true))}
                 >
-                  <Plus size={16} /> 追加重看
+                  <Plus size={16} /> {tr("追加重看")}
                 </button>
               </div>
               {show.legacy ? (
                 <small className="tv-review-hint">
-                  旧版分季补记留在{place}，不会合并到豆瓣整剧条目。
+                  {tr("旧版分季补记留在")}
+                  {tr(place)}
+                  {tr("，不会合并到豆瓣整剧条目。")}
                 </small>
               ) : (
                 api &&
                 !target && (
                   <small className="tv-review-hint">
                     {!record.synced
-                      ? "同步豆瓣「看过」后，可预览短评。"
-                      : "请先核对账号、观看日期和豆瓣原短评。"}
+                      ? tr("同步豆瓣「看过」后，可预览短评。")
+                      : tr("请先核对账号、观看日期和豆瓣原短评。")}
                   </small>
                 )
               )}

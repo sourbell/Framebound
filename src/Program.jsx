@@ -1,3 +1,4 @@
+import { useText } from "./Language.jsx";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import {
   CaretDown,
@@ -19,6 +20,7 @@ import { Thumbnail } from "./Thumbnail.jsx";
 const preview = 6;
 
 export function Program({ film, index, collection, state, choose }) {
+  const tr = useText();
   const [query, setQuery] = useState(state.query || "");
   const [expanded, setExpanded] = useState(state.expanded || false);
   const listId = useId();
@@ -47,15 +49,18 @@ export function Program({ film, index, collection, state, choose }) {
       ? members
       : members.slice(0, preview);
   return (
-    <section className="program" aria-label="套装收录片目">
+    <section className="program" aria-label={tr("套装收录片目")}>
       <div className="program-head" ref={heading}>
         <h3>
-          收录片目 <span>{members.length} 部</span>
+          {tr("收录片目")}{" "}
+          <span>
+            {members.length} {tr("部")}
+          </span>
         </h3>
         {viewed > 0 && (
           <span className="program-seen">
             <CheckCircle weight="fill" size={16} />
-            已看 {viewed} 部
+            {tr("已看")} {viewed} {tr("部")}
           </span>
         )}
       </div>
@@ -65,12 +70,12 @@ export function Program({ film, index, collection, state, choose }) {
           <input
             type="search"
             value={query}
-            placeholder="在本套中查找片名或年份"
-            aria-label="在本套中查找片名或年份"
+            placeholder={tr("在本套中查找片名或年份")}
+            aria-label={tr("在本套中查找片名或年份")}
             onChange={(e) => setQuery(e.target.value)}
           />
           <span role="status">
-            {searching && "匹配 " + visible.length + " 部"}
+            {searching && tr("匹配 ") + visible.length + tr(" 部")}
           </span>
         </label>
       )}
@@ -94,13 +99,14 @@ export function Program({ film, index, collection, state, choose }) {
                   {seen && (
                     <span className="program-seen">
                       <CheckCircle size={14} weight="fill" />
-                      已看{seen.date && " · " + stamp(seen.date)}
+                      {tr("已看")}
+                      {seen.date && " · " + stamp(seen.date)}
                     </span>
                   )}
                 </span>
                 <time>{part.year}</time>
                 <span className="program-action">
-                  {part.spine ? "#" + pad(part.spine) : "单片记录"}{" "}
+                  {part.spine ? "#" + pad(part.spine) : tr("单片记录")}{" "}
                   <CaretRight size={16} />
                 </span>
               </button>
@@ -111,9 +117,9 @@ export function Program({ film, index, collection, state, choose }) {
       </ol>
       {searching && !visible.length && (
         <p className="hint">
-          本套中没有匹配的片目。
+          {tr("本套中没有匹配的片目。")}
           <button className="underline" onClick={() => setQuery("")}>
-            清除筛选
+            {tr("清除筛选")}
           </button>
         </p>
       )}
@@ -127,7 +133,9 @@ export function Program({ film, index, collection, state, choose }) {
             setExpanded(!expanded);
           }}
         >
-          {expanded ? "收起片单" : "展开全部 " + members.length + " 部"}{" "}
+          {expanded
+            ? tr("收起片单")
+            : tr("展开全部 ") + members.length + tr(" 部")}{" "}
           <CaretDown size={16} />
         </button>
       )}

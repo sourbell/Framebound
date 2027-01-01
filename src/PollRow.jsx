@@ -1,3 +1,4 @@
+import { useText } from "./Language.jsx";
 import { CaretRight, CheckCircle } from "@phosphor-icons/react";
 import {
   filmKey,
@@ -11,6 +12,7 @@ import { Artwork } from "./Artwork.jsx";
 import { backdrop } from "./artwork.js";
 
 export function PollRow({ film, entry, choose, wished, badge, ranks }) {
+  const tr = useText();
   const { poll } = film;
   const rank = rankNumber(poll);
   return (
@@ -22,8 +24,8 @@ export function PollRow({ film, entry, choose, wished, badge, ranks }) {
       <span
         className={"poll-rank" + (poll.rank <= 3 ? " accent" : "")}
         data-long={rank.length > 3 ? true : undefined}
-        aria-label={rankLabel(poll)}
-        title={rankLabel(poll)}
+        aria-label={tr(rankLabel(poll))}
+        title={tr(rankLabel(poll))}
       >
         {rank}
       </span>
@@ -45,21 +47,23 @@ export function PollRow({ film, entry, choose, wished, badge, ranks }) {
           : film.spine
             ? "CC #" + pad(film.spine)
             : film.parentSpine
-              ? "CC 套内"
+              ? tr("CC 套内")
               : ""}
       </span>
       <span className={"poll-seen" + (entry ? " watched" : "")}>
         {entry ? (
           <>
             <span>
-              <CheckCircle size={17} weight="fill" /> 已看
+              <CheckCircle size={17} weight="fill" /> {tr("已看")}
             </span>
-            <time dateTime={entry.date || undefined}>{stamp(entry.date)}</time>
+            <time dateTime={entry.date || undefined}>
+              {tr(stamp(entry.date))}
+            </time>
           </>
         ) : wished ? (
-          "想看"
+          tr("想看")
         ) : (
-          "未看"
+          tr("未看")
         )}
       </span>
       <CaretRight size={18} />

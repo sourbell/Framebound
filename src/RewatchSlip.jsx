@@ -1,13 +1,15 @@
+import { useText } from "./Language.jsx";
 import { useLayoutEffect, useRef, useState } from "react";
 import { BookmarkSimple, TrashSimple } from "@phosphor-icons/react";
 import "./rewatch-slip.css";
 
 export function SlipText({ text, children }) {
+  const tr = useText();
   return (
     <>
       <div className="slip-heading">
         <BookmarkSimple weight="fill" size={18} />
-        重看夹笺
+        {tr("重看夹笺")}
         {children}
       </div>
       <p>{text}</p>
@@ -16,6 +18,7 @@ export function SlipText({ text, children }) {
 }
 
 export function SlipEditor({ value, write, close }) {
+  const tr = useText();
   const [original] = useState(value);
   const [draft, setDraft] = useState(value);
   const [confirm, setConfirm] = useState(false);
@@ -45,15 +48,15 @@ export function SlipEditor({ value, write, close }) {
     >
       <label className="slip-heading" htmlFor="rewatch-slip">
         <BookmarkSimple weight="fill" size={18} />
-        留给下次重看的自己
+        {tr("留给下次重看的自己")}
         <small>{draft.length} / 120</small>
       </label>
       <textarea
         id="rewatch-slip"
-        aria-label="重看夹笺"
+        aria-label={tr("重看夹笺")}
         ref={input}
         maxLength={120}
-        placeholder="比如，下次只听听楼梯间的脚步声。"
+        placeholder={tr("比如，下次只听听楼梯间的脚步声。")}
         value={draft}
         onChange={(e) => {
           setDraft(e.target.value);
@@ -68,20 +71,20 @@ export function SlipEditor({ value, write, close }) {
             onClick={() => (confirm ? keep("") : setConfirm(true))}
           >
             <TrashSimple size={16} />
-            {confirm ? "确认移除" : "移除"}
+            {confirm ? tr("确认移除") : tr("移除")}
           </button>
         ) : (
-          <small>仅自己可见，不同步豆瓣</small>
+          <small>{tr("仅自己可见，不同步豆瓣")}</small>
         )}
         <button type="button" className="slip-cancel" onClick={close}>
-          取消
+          {tr("取消")}
         </button>
         <button
           type="submit"
           className="slip-save primary"
           disabled={!draft.trim() || draft.trim() === original}
         >
-          {original ? "保存修改" : "夹好"}
+          {original ? tr("保存修改") : tr("夹好")}
         </button>
       </div>
     </form>

@@ -2,10 +2,12 @@
   "manifest_version": 3,
   "name": "帧藏 · Framebound",
   "short_name": "Framebound",
-  "version": "0.3.0",
-  "description": "在豆瓣电影中浏览 Criterion、BFI、TSPDT 与七份剧集榜单，整理个人收藏，记录重看札记和追剧进度。",
+  "version": "0.4.0",
+  "default_locale": "en",
+  "description": "__MSG_description__",
+  "permissions": ["storage"],
   "icons": { "128": "art/icon.png" },
-  "action": { "default_title": "打开帧藏 · Framebound" },
+  "action": { "default_title": "__MSG_openFramebound__" },
   "background": { "service_worker": "service-worker.js" },
   "content_scripts": [
     {

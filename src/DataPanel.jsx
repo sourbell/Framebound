@@ -1,3 +1,4 @@
+import { useText } from "./Language.jsx";
 import { useState, useEffect, useRef } from "react";
 import {
   ArrowRight,
@@ -29,6 +30,7 @@ import { seriesLibrary, shows } from "./series.js";
 import { compareImport } from "./myCollection.js";
 
 function ImportSummary({ data, pending, index }) {
+  const tr = useText();
   const { rows, wishes } = pending;
   const changes =
     wishes &&
@@ -41,36 +43,39 @@ function ImportSummary({ data, pending, index }) {
   return (
     <>
       <p>
-        「看过」{rows.length} 条{wishes && "，「想看」" + wishes.length + " 条"}
-        。未入榜和待识别的条目也会加入收藏。
+        {tr("「看过」")}
+        {rows.length} {tr("条")}
+        {wishes && tr("，「想看」") + wishes.length + tr(" 条")}
+        {tr("。未入榜和待识别的条目也会加入收藏。")}
         {data.syncedWishes?.length > 0 &&
           wishes &&
           !wishes.length &&
-          "确认后会清空上次导入的豆瓣想看列表。"}
+          tr("确认后会清空上次导入的豆瓣想看列表。")}
       </p>
       {films + series > 0 && (
         <p>
-          电影 {films} 条 · 剧集 {series} 条 · 有海报{" "}
-          {items.filter((item) => item.poster).length} 条 · 已评分{" "}
-          {items.filter((item) => item.myRating).length} 条
+          {tr("电影")} {films} {tr("条 · 剧集")} {series} {tr("条 · 有海报")}{" "}
+          {items.filter((item) => item.poster).length} {tr("条 · 已评分")}{" "}
+          {items.filter((item) => item.myRating).length} {tr("条")}
         </p>
       )}
       {changes && (
         <p>
-          按豆瓣编号核对：看过新增 {changes.addedWatched} 条、减少{" "}
-          {changes.missingWatched} 条；想看新增 {changes.addedWishes} 条、减少{" "}
-          {changes.missingWishes} 条。
+          {tr("按豆瓣编号核对：看过新增")} {changes.addedWatched}{" "}
+          {tr("条、减少")} {changes.missingWatched} {tr("条；想看新增")}{" "}
+          {changes.addedWishes} {tr("条、减少")} {changes.missingWishes}{" "}
+          {tr("条。")}
           {changes.addedWishes > 0 &&
-            "其中 " + changes.matchedLocal + " 条与本机想看编号一致。"}
+            tr("其中 ") + changes.matchedLocal + tr(" 条与本机想看编号一致。")}
         </p>
       )}
       {!!changes?.groups.length && (
         <details className="archive-differences">
-          <summary>核对片名与豆瓣编号</summary>
+          <summary>{tr("核对片名与豆瓣编号")}</summary>
           {changes.groups.map(([name, items]) => (
             <section key={name}>
               <strong>
-                {name} · {items.length} 条
+                {tr(name)} · {items.length} {tr("条")}
               </strong>
               {items.map((item) => (
                 <a
@@ -105,6 +110,7 @@ export function DataPanel({
   firstSync,
   syncControl,
 }) {
+  const tr = useText();
   const [manualStatus, setStatus] = useState("");
   const poll = index.poll;
   const [error, setError] = useState("");
@@ -273,42 +279,48 @@ export function DataPanel({
             setQuery("");
           }}
         >
-          <CaretLeft /> {picked ? "返回记录" : "我的数据"}
+          <CaretLeft /> {picked ? tr("返回记录") : tr("我的数据")}
         </button>
         <h2>
           {picked
-            ? "对应哪部影片？"
-            : (wishList ? "想看" : "看过") +
-              (linked ? " · 已匹配" : " · 未匹配")}
+            ? tr("对应哪部影片？")
+            : (wishList ? tr("想看") : tr("看过")) +
+              (linked ? tr(" · 已匹配") : tr(" · 未匹配"))}
         </h2>
         <p>
           {picked
-            ? picked.title + "　" + stamp(picked.date)
+            ? picked.title + "　" + tr(stamp(picked.date))
             : poll
               ? linked
-                ? "选中记录可以更正匹配。更正后，同一部电影在不同片单里共用这条记录。"
-                : "这里只对照当前榜单，未上榜的电影也在此列。"
+                ? tr(
+                    "选中记录可以更正匹配。更正后，同一部电影在不同片单里共用这条记录。",
+                  )
+                : tr("这里只对照当前榜单，未上榜的电影也在此列。")
               : linked
-                ? "选中记录可以更正对应的影片。套内单片不单独计入 Spine 覆盖。"
-                : "这里也包含未入选 CC 的电影。不确定的记录不会自动计入覆盖。"}
+                ? tr(
+                    "选中记录可以更正对应的影片。套内单片不单独计入 Spine 覆盖。",
+                  )
+                : tr(
+                    "这里也包含未入选 CC 的电影。不确定的记录不会自动计入覆盖。",
+                  )}
         </p>
         <input
           className="lookup"
           type="search"
-          aria-label="查找记录"
+          aria-label={tr("查找记录")}
           placeholder={
             picked
               ? poll
-                ? "片名、名次或 CC 编号（如 #147）"
-                : "搜索片名或 Spine 编号"
-              : "搜索豆瓣片名或条目编号"
+                ? tr("片名、名次或 CC 编号（如 #147）")
+                : tr("搜索片名或 Spine 编号")
+              : tr("搜索豆瓣片名或条目编号")
           }
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
         {picked && linked && (
           <button onClick={() => bind(0)} className="accent">
-            取消这条匹配
+            {tr("取消这条匹配")}
           </button>
         )}
         <div className="matches">
@@ -332,13 +344,14 @@ export function DataPanel({
               </span>
               {poll && (picked || linked) ? (
                 <span>
-                  {rankLabel((picked ? r : filmFor(index, r)).poll)}
+                  {tr(rankLabel((picked ? r : filmFor(index, r)).poll))}
                   {!picked && " " + label(filmFor(index, r))}
                 </span>
               ) : (
                 r.memberKey && (
                   <span>
-                    套内 · #{pad(r.parentSpine)}
+                    {tr("套内 · #")}
+                    {pad(r.parentSpine)}
                     {!picked && " " + label(filmFor(index, r))}
                   </span>
                 )
@@ -354,10 +367,10 @@ export function DataPanel({
           ))}
           {list.length > limit && (
             <button className="load" onClick={() => setLimit(limit + 50)}>
-              继续浏览　{limit} / {list.length}
+              {tr("继续浏览")}　{limit} / {list.length}
             </button>
           )}
-          {!list.length && <p>没有匹配的条目。</p>}
+          {!list.length && <p>{tr("没有匹配的条目。")}</p>}
         </div>
       </>
     );
@@ -365,42 +378,52 @@ export function DataPanel({
     <>
       <div className="eyebrow">
         {archive
-          ? "我的收藏"
+          ? tr("我的收藏")
           : series
-            ? "SERIES · 剧集书架"
+            ? tr("SERIES · 剧集书架")
             : poll
-              ? poll.label + " · " + poll.name
+              ? poll.label + " · " + tr(poll.name)
               : "CRITERION"}
       </div>
-      <h2>{personal ? "我的数据" : "示例数据"}</h2>
+      <h2>{personal ? tr("我的数据") : tr("示例数据")}</h2>
       <p>
         {archive && personal
-          ? "看过和想看都会保留，包括未入榜的作品。同步只读取豆瓣，确认导入后才会更新本机收藏。"
+          ? tr(
+              "看过和想看都会保留，包括未入榜的作品。同步只读取豆瓣，确认导入后才会更新本机收藏。",
+            )
           : series
-            ? "剧集和电影共用同一次豆瓣同步，按豆瓣编号逐季匹配。同步只读取，不写入。本机札记需在对应季单独预览并确认，才会写入豆瓣短评。"
+            ? tr(
+                "剧集和电影共用同一次豆瓣同步，按豆瓣编号逐季匹配。同步只读取，不写入。本机札记需在对应季单独预览并确认，才会写入豆瓣短评。",
+              )
             : personal
               ? bridge
-                ? "同步时也会从豆瓣「看过」的短评中恢复初看札记和重看记录。未写入的札记和夹笺只保存在本机。"
-                : "个人记录只保存在当前浏览器。"
-              : "本页的观看日期和札记是示例。切换到个人片库后，示例不会计入你的覆盖。"}
+                ? tr(
+                    "同步时也会从豆瓣「看过」的短评中恢复初看札记和重看记录。未写入的札记和夹笺只保存在本机。",
+                  )
+                : tr("个人记录只保存在当前浏览器。")
+              : tr(
+                  "本页的观看日期和札记是示例。切换到个人片库后，示例不会计入你的覆盖。",
+                )}
       </p>
       {personal && !pending && !reading && syncControl}
       {archive && personal && !pending && !reading && (
         <div className="sync-overview">
           <small>
-            {data.account || "本地导入"}　·　看过 {data.synced.length} 条 · 想看{" "}
-            {wishTotal} 条
+            {data.account || tr("本地导入")}　{tr("· 看过")}{" "}
+            {data.synced.length} {tr("条 · 想看")} {wishTotal} {tr("条")}
           </small>
         </div>
       )}
       {tv && (
         <div className="sync-overview">
           <small>
-            {data.account || "个人片库"}　·　各榜去重后已看过 {tv.count} /{" "}
-            {shows.length} 部剧
+            {data.account || tr("个人片库")}　{tr("· 各榜去重后已看过")}{" "}
+            {tv.count} / {shows.length} {tr("部剧")}
           </small>
           <p>
-            匹配豆瓣「看过」{tv.matches} 条，「想看」{tv.wishMatches} 条。
+            {tr("匹配豆瓣「看过」")}
+            {tv.matches} {tr("条，「想看」")}
+            {tv.wishMatches} {tr("条。")}
           </p>
         </div>
       )}
@@ -412,51 +435,65 @@ export function DataPanel({
         (data.synced.length > 0 || wishTotal > 0) && (
           <div className="sync-overview">
             <small>
-              {data.account || "本地导入"}　·　{data.synced.length} 条「看过」
+              {data.account || tr("本地导入")}　·　{data.synced.length}{" "}
+              {tr("条「看过」")}
             </small>
             {data.synced.length > 0 && (
               <>
                 <button
                   aria-label={
-                    "看过 · 已匹配 " + collection.matched.length + " 条"
+                    tr("看过 · 已匹配 ") + collection.matched.length + tr(" 条")
                   }
                   onClick={() => setView("matched")}
                 >
-                  已匹配 {collection.matched.length} 条 <ArrowRight />
+                  {tr("已匹配")} {collection.matched.length} {tr("条")}{" "}
+                  <ArrowRight />
                 </button>
                 <button
                   aria-label={
-                    "看过 · 未匹配 " + collection.unmapped.length + " 条"
+                    tr("看过 · 未匹配 ") +
+                    collection.unmapped.length +
+                    tr(" 条")
                   }
                   onClick={() => setView("unmapped")}
                 >
-                  未匹配 {collection.unmapped.length} 条 <ArrowRight />
+                  {tr("未匹配")} {collection.unmapped.length} {tr("条")}{" "}
+                  <ArrowRight />
                 </button>
               </>
             )}
             {!poll && partCount > 0 && (
               <small>
-                匹配中含 {partCount} 条套内单片，不单独计入 Spine 覆盖。
+                {tr("匹配中含")} {partCount}{" "}
+                {tr("条套内单片，不单独计入 Spine 覆盖。")}
               </small>
             )}
             {wishTotal > 0 && (
               <>
-                <small>豆瓣「想看」　·　{wishTotal} 条</small>
+                <small>
+                  {tr("豆瓣「想看」 ·")}　{wishTotal} {tr("条")}
+                </small>
                 <button
                   aria-label={
-                    "想看 · 已匹配 " + collection.matchedWishes.length + " 条"
+                    tr("想看 · 已匹配 ") +
+                    collection.matchedWishes.length +
+                    tr(" 条")
                   }
                   onClick={() => setView("matchedWishes")}
                 >
-                  已匹配 {collection.matchedWishes.length} 条 <ArrowRight />
+                  {tr("已匹配")} {collection.matchedWishes.length} {tr("条")}{" "}
+                  <ArrowRight />
                 </button>
                 <button
                   aria-label={
-                    "想看 · 未匹配 " + collection.unmappedWishes.length + " 条"
+                    tr("想看 · 未匹配 ") +
+                    collection.unmappedWishes.length +
+                    tr(" 条")
                   }
                   onClick={() => setView("unmappedWishes")}
                 >
-                  未匹配 {collection.unmappedWishes.length} 条 <ArrowRight />
+                  {tr("未匹配")} {collection.unmappedWishes.length} {tr("条")}{" "}
+                  <ArrowRight />
                 </button>
               </>
             )}
@@ -464,54 +501,64 @@ export function DataPanel({
         )}
       {pending ? (
         <div className="notice">
-          {pending.wishes && <p>豆瓣账号　{account}</p>}
+          {pending.wishes && (
+            <p>
+              {tr("豆瓣账号")}　{account}
+            </p>
+          )}
           {archive ? (
             <ImportSummary data={data} pending={pending} index={archiveIndex} />
           ) : (
             <>
               <p>
-                「看过」{pending.rows.length} 条，匹配 {pending.matches} 条
+                {tr("「看过」")}
+                {pending.rows.length} {tr("条，匹配")} {pending.matches}{" "}
+                {tr("条")}
                 {!poll && pending.parts
-                  ? "（含 " + pending.parts + " 条套内单片）"
+                  ? tr("（含 ") + pending.parts + tr(" 条套内单片）")
                   : ""}
-                。合并手动记录后覆盖 {pending.count}{" "}
-                {series ? "部剧" : poll ? "部上榜电影" : "个 Spine"}。
+                {tr("。合并手动记录后覆盖")} {pending.count}{" "}
+                {series ? tr("部剧") : poll ? tr("部上榜电影") : tr("个 Spine")}
+                {tr("。")}
               </p>
               {pending.wishes && (
                 <p>
-                  「想看」{pending.wishes.length} 条，匹配 {pending.wishMatches}{" "}
-                  条，不计入已看。
+                  {tr("「想看」")}
+                  {pending.wishes.length} {tr("条，匹配")} {pending.wishMatches}{" "}
+                  {tr("条，不计入已看。")}
                   {wishTotal > 0 &&
                     !pending.wishes.length &&
-                    "确认后会清空上次导入的豆瓣想看列表。"}
+                    tr("确认后会清空上次导入的豆瓣想看列表。")}
                 </p>
               )}
             </>
           )}
           {pending.undated > 0 && (
             <p>
-              有 {pending.undated}{" "}
-              条记录未提供观看日期，已保留为「日期未知」，不计入月份筛选。
+              {tr("有")} {pending.undated}{" "}
+              {tr(
+                "条记录未提供观看日期，已保留为「日期未知」，不计入月份筛选。",
+              )}
             </p>
           )}
           {(pending.firstNotes > 0 || pending.rewatches > 0) && (
             <p>
-              从豆瓣短评识别到 {pending.firstNotes} 条初看记录、
-              {pending.rewatches} 次重看。合并时保留本机编辑。
+              {tr("从豆瓣短评识别到")} {pending.firstNotes} {tr("条初看记录、")}
+              {pending.rewatches} {tr("次重看。合并时保留本机编辑。")}
             </p>
           )}
           {pending.damaged > 0 && (
             <p role="alert">
               {pending.damaged}{" "}
-              部影片的札记格式不明确，已跳过这些札记，保留原有记录。
+              {tr("部影片的札记格式不明确，已跳过这些札记，保留原有记录。")}
             </p>
           )}
           {(data.synced.length > 0 || wishTotal > 0) && (
-            <p>确认将更新上次同步的列表。你的手动记录和札记会保留。</p>
+            <p>{tr("确认将更新上次同步的列表。你的手动记录和札记会保留。")}</p>
           )}
           <div className="footer">
             <button disabled={confirming} onClick={discard}>
-              取消
+              {tr("取消")}
             </button>
             <button
               className="primary"
@@ -554,7 +601,7 @@ export function DataPanel({
               }}
             >
               <Check />
-              {confirming ? "正在核对账号…" : "确认导入"}
+              {confirming ? tr("正在核对账号…") : tr("确认导入")}
             </button>
           </div>
         </div>
@@ -562,24 +609,26 @@ export function DataPanel({
         <>
           {firstSync?.phase === "error" ? (
             <div className="sync-box">
-              <p role="alert">{firstSync.error}</p>
+              <p role="alert">{tr(firstSync.error)}</p>
               <button className="outline" onClick={firstSync.dismiss}>
-                重新确认账号
+                {tr("重新确认账号")}
               </button>
             </div>
           ) : checking ? (
-            <p role="status">正在确认豆瓣账号…</p>
+            <p role="status">{tr("正在确认豆瓣账号…")}</p>
           ) : bridge ? (
             <div className="sync-box">
               {account ? (
-                <p>当前豆瓣账号　{account}</p>
+                <p>
+                  {tr("当前豆瓣账号")}　{account}
+                </p>
               ) : (
-                !error && <p>请先登录豆瓣电影，再回来确认账号。</p>
+                !error && <p>{tr("请先登录豆瓣电影，再回来确认账号。")}</p>
               )}
               {disconnected ? (
                 <Reconnect />
               ) : data.account && account && data.account !== account ? (
-                <p>本片库已绑定其他账号，请切回原账号同步。</p>
+                <p>{tr("本片库已绑定其他账号，请切回原账号同步。")}</p>
               ) : reading ? (
                 <button
                   className="outline"
@@ -589,12 +638,12 @@ export function DataPanel({
                       : source.current?.abort()
                   }
                 >
-                  停止同步
+                  {tr("停止同步")}
                 </button>
               ) : account ? (
                 <button className="outline" onClick={sync}>
                   <ArrowsClockwise />
-                  同步「看过」和「想看」
+                  {tr("同步「看过」和「想看」")}
                 </button>
               ) : (
                 !error && (
@@ -603,7 +652,7 @@ export function DataPanel({
                     href="https://movie.douban.com/"
                     {...external}
                   >
-                    去豆瓣登录 <ArrowRight />
+                    {tr("去豆瓣登录")} <ArrowRight />
                   </a>
                 )
               )}
@@ -620,15 +669,16 @@ export function DataPanel({
                       setCheckAttempt((n) => n + 1);
                     }}
                   >
-                    <ArrowsClockwise /> 重新确认账号
+                    <ArrowsClockwise /> {tr("重新确认账号")}
                   </button>
                 )}
             </div>
           ) : (
             <div className="sync-box">
               <p>
-                本地预览不读取豆瓣账号。安装扩展或油猴脚本后可直接同步，也可以导入自己的
-                JSON。
+                {tr(
+                  "本地预览不读取豆瓣账号。安装扩展或油猴脚本后可直接同步，也可以导入自己的 JSON。",
+                )}
               </p>
               <input
                 type="file"
@@ -639,10 +689,10 @@ export function DataPanel({
               />
               <button className="outline" onClick={() => file.current.click()}>
                 <FileArrowUp />
-                导入观影记录
+                {tr("导入观影记录")}
               </button>
               <details>
-                <summary>查看文件格式</summary>
+                <summary>{tr("查看文件格式")}</summary>
                 <code>
                   {JSON.stringify(
                     [
@@ -665,34 +715,43 @@ export function DataPanel({
               className="underline"
               onClick={() => switchProfile(personal ? "demo" : "personal")}
             >
-              {personal ? "返回示例数据" : "切换到个人片库"} <ArrowRight />
+              {personal ? tr("返回示例数据") : tr("切换到个人片库")}{" "}
+              <ArrowRight />
             </button>
           )}
         </>
       )}
-      {status && <p role="status">{status}</p>}
-      {error && <p role="alert">{error}</p>}
+      {status && <p role="status">{tr(status)}</p>}
+      {error && <p role="alert">{tr(error)}</p>}
       {archive ? (
         <p className="fineprint">
-          按豆瓣条目计数，分季分别保留。分类和个人星数来自豆瓣列表；你的分类更正、追剧进度和未写入豆瓣的札记只留在本机。
+          {tr(
+            "按豆瓣条目计数，分季分别保留。分类和个人星数来自豆瓣列表；你的分类更正、追剧进度和未写入豆瓣的札记只留在本机。",
+          )}
         </p>
       ) : series ? (
         <p className="fineprint">
-          榜单与奖项为收录快照，按已收录的季统计，不含特别篇。问号表示还没有对应豆瓣编号，可在该季旁关联条目或本机补记。
+          {tr(
+            "榜单与奖项为收录快照，按已收录的季统计，不含特别篇。问号表示还没有对应豆瓣编号，可在该季旁关联条目或本机补记。",
+          )}
         </p>
       ) : (
         <>
           <details className="rating-sources">
-            <summary>评分与分类来源</summary>
+            <summary>{tr("评分与分类来源")}</summary>
             <p>
-              类型与制片地区参考 TMDB 和 Criterion。
+              {tr("类型与制片地区参考 TMDB 和 Criterion。")}
               {snapshots.imdb || snapshots.douban
-                ? "评分为公开均分，不是你的个人打分。缺分不计零分，套装不合并计分。"
-                : "本版本未附带评分快照，不影响豆瓣同步和观影记录。"}
+                ? tr(
+                    "评分为公开均分，不是你的个人打分。缺分不计零分，套装不合并计分。",
+                  )
+                : tr("本版本未附带评分快照，不影响豆瓣同步和观影记录。")}
             </p>
             {snapshots.imdb && (
               <>
-                <p>IMDb 快照 {stamp(snapshots.imdb)}</p>
+                <p>
+                  {tr("IMDb 快照")} {stamp(snapshots.imdb)}
+                </p>
                 <p lang="en">
                   Information courtesy of IMDb (https://www.imdb.com). Used with
                   permission.
@@ -706,34 +765,36 @@ export function DataPanel({
                   className="underline"
                   {...external}
                 >
-                  豆瓣评分快照
+                  {tr("豆瓣评分快照")}
                 </a>{" "}
-                收录于 {stamp(snapshots.douban)}，单片更新日期见详情。
+                {tr("收录于")} {stamp(snapshots.douban)}
+                {tr("，单片更新日期见详情。")}
               </p>
             )}
           </details>
           {poll ? (
             <p className="fineprint">
-              榜单按 {poll.brand} 官方名次排列，
-              {poll.rows.some((row) => row.tied) && "含并列"}共{" "}
-              {catalog.length.toLocaleString("en-US")}{" "}
-              部。同步的「看过」和「想看」在所有片单中共用。{" "}
+              {tr("榜单按")} {poll.brand} {tr("官方名次排列，")}
+              {poll.rows.some((row) => row.tied) && tr("含并列")}
+              {tr("共")} {catalog.length.toLocaleString("en-US")}{" "}
+              {tr("部。同步的「看过」和「想看」在所有片单中共用。")}{" "}
               <a href={poll.url} className="underline" {...external}>
-                {poll.brand} 原榜 ↗
+                {poll.brand} {tr("原榜 ↗")}
               </a>
             </p>
           ) : (
             <p className="fineprint">
-              目录更新于 2026.12.26 · 收录至 #{pad(catalog.at(-1).spine)}
-              ，含套装与预告。
+              {tr("目录更新于 2026.12.26 · 收录至 #")}
+              {pad(catalog.at(-1).spine)}
+              {tr("，含套装与预告。")}
               <br />
-              目录随帧藏版本更新，豆瓣同步更新「看过」和「想看」。{" "}
+              {tr("目录随帧藏版本更新，豆瓣同步更新「看过」和「想看」。")}{" "}
               <a
                 href="https://www.criterion.com/shop/collection/754-coming-soon/list"
                 className="underline"
                 {...external}
               >
-                查看 CC 发行预告 ↗
+                {tr("查看 CC 发行预告 ↗")}
               </a>
             </p>
           )}

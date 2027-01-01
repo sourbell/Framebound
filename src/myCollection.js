@@ -72,10 +72,9 @@ function locationsFor(film, show, season) {
 function sharedHistory(item, history) {
   const { season } = item;
   if (!history) return season?.entries;
-  if (!season?.entries.some((e) => e.local)) return history;
+  if (!season?.entries.length) return history;
   const entries = [...history];
   for (const e of season.entries) {
-    if (!e.local) continue;
     if (!e.synced) {
       entries.push(e);
       continue;
@@ -84,7 +83,7 @@ function sharedHistory(item, history) {
     let localKey = item.localFirst;
     let original = item.firstNote;
     if (e.repeat) {
-      const i = Number(e.origin.split(":").at(-1));
+      const i = Number((e.origin ?? e.key).split(":").at(-1));
       const repeats = item.rewatches;
       const slot = repeats.slice(0, i).filter((r) => r.date === e.date).length;
       remoteKey = "db-rewatch:" + item.id + ":" + e.date + ":" + slot;
@@ -105,13 +104,14 @@ function sharedHistory(item, history) {
       filmEntry.note !== e.note
         ? filmEntry.note
         : undefined;
+    // Keep the editable season key even if only the film side was edited.
     entries[at] = { ...e, otherNote };
   }
   return entries.sort(recentFirst);
 }
 
 // Start with the imported subjects. Membership is metadata, never an admission test.
-export function personalArchive(data, index, films) {
+export function personalArchive(data, index, films, tv = seriesLibrary(data)) {
   const rows = new Map();
   for (const item of data.syncedWishes ?? [])
     rows.set(item.id, { ...item, status: "wish" });
@@ -143,7 +143,7 @@ export function personalArchive(data, index, films) {
     });
   }
 
-  const { progress } = seriesLibrary(data);
+  const { progress } = tv;
   for (const show of shows) {
     for (const season of progress.get(show.id).seasons) {
       if (!season.seen && !season.wish && !season.episode) continue;
@@ -218,6 +218,34 @@ export function personalArchive(data, index, films) {
         .join(" "),
     };
   }).sort(recentFirst);
+}
+
+// One timeline per viewer, not per ranking. Keep the season diary's original
+// keys so opening a particular rewatch still selects the right editable row.
+export function seriesJournal(data, index, films, tv = seriesLibrary(data)) {
+  const cards = personalArchive(data, index, films, tv);
+  // Old season notes on titles now represented by one whole-series subject
+  // are deliberately not attached to that subject in the personal archive.
+  const rows = tv.history.filter((entry) => entry.show.legacy);
+  for (const item of cards) {
+    if (item.kind !== "series" || item.status !== "watched") continue;
+    const { show, season } = item;
+    for (const [i, entry] of item.entries.entries()) {
+      if (season?.entries.some((e) => e.key === entry.key)) {
+        rows.push({ ...entry, item, show, n: season.n });
+      } else {
+        rows.push({
+          ...entry,
+          item,
+          repeat: entry.source
+            ? entry.source === "豆瓣短评"
+            : i < item.entries.length - 1,
+          local: !entry.source,
+        });
+      }
+    }
+  }
+  return rows.sort((a, b) => b.date.localeCompare(a.date));
 }
 
 export function archiveYears(cards, month) {

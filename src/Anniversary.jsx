@@ -1,3 +1,4 @@
+import { useText } from "./Language.jsx";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -42,28 +43,30 @@ const monthDay = (md) =>
   Number(md.slice(0, 2)) + " 月 " + Number(md.slice(3)) + " 日";
 
 export function AnniversaryTrigger({ calendar, open }) {
+  const tr = useText();
   const count = calendar.days.get(calendar.today)?.length;
   return (
     <button
       className="anniversary-trigger"
-      aria-label="那年的今天"
+      aria-label={tr("那年的今天")}
       aria-haspopup="dialog"
       onClick={open}
       title={
         count
-          ? "那年的今天 · 往年同日有 " + count + " 次观看"
-          : "那年的今天 · 翻看往年观影日"
+          ? tr("那年的今天 · 往年同日有 ") + count + tr(" 次观看")
+          : tr("那年的今天 · 翻看往年观影日")
       }
     >
       <CalendarDots size={23} />
-      <span>那年的今天</span>
+      <span>{tr("那年的今天")}</span>
       {count && <i aria-hidden="true" />}
     </button>
   );
 }
 
 function Viewing({ row: { entry, ordinal }, film, choose }) {
-  const viewing = ordinal > 1 ? "第 " + ordinal + " 次观看" : "初看";
+  const tr = useText();
+  const viewing = ordinal > 1 ? tr("第 {0} 次观看", ordinal) : tr("初看");
   return (
     <li>
       <button
@@ -71,29 +74,29 @@ function Viewing({ row: { entry, ordinal }, film, choose }) {
         data-anniversary-entry={entry.key}
         onClick={() => choose(film, entry)}
         aria-label={[
-          stamp(entry.date),
+          tr(stamp(entry.date)),
           label(film),
           viewing,
           entry.note,
-          "查看这次观影记录",
+          tr("查看这次观影记录"),
         ]
           .filter(Boolean)
-          .join("，")}
+          .join(tr("，"))}
       >
         <time dateTime={entry.date}>{entry.date.slice(0, 4)}</time>
         <Thumbnail film={film} />
         <span className="anniversary-work">
           <strong>{label(film)}</strong>
           <small>
-            {film.program && "整套 · "}
+            {film.program && tr("整套 · ")}
             {viewing}
             {entry.fromReview
-              ? " · 豆瓣短评"
-              : entry.source && " · " + entry.source}
+              ? tr(" · 豆瓣短评")
+              : entry.source && " · " + tr(entry.source)}
           </small>
           {entry.note?.trim() && <span>「{entry.note.trim()}」</span>}
         </span>
-        <span className="anniversary-enter">查看记录</span>
+        <span className="anniversary-enter">{tr("查看记录")}</span>
         <CaretRight size={18} />
       </button>
     </li>
@@ -101,6 +104,7 @@ function Viewing({ row: { entry, ordinal }, film, choose }) {
 }
 
 export function Anniversary({ calendar, index, demo, choose, close, sync }) {
+  const tr = useText();
   const { today, days, dates, nearest } = calendar;
   const [picked, setPicked] = useState(null);
   const current = days.has(picked) ? picked : today;
@@ -137,7 +141,7 @@ export function Anniversary({ calendar, index, demo, choose, close, sync }) {
     <dialog
       ref={ref}
       className="anniversary"
-      aria-label="那年的今天"
+      aria-label={tr("那年的今天")}
       onCancel={(e) => {
         e.preventDefault();
         close();
@@ -162,11 +166,12 @@ export function Anniversary({ calendar, index, demo, choose, close, sync }) {
     >
       <div className="anniversary-top">
         <CalendarDots size={23} />
-        <h2>那年的今天</h2>
-        <span title="Criterion、BFI 影评人榜、BFI 导演榜与 TSPDT">
-          {demo && "示例 · "}全部片单
+        <h2>{tr("那年的今天")}</h2>
+        <span title={tr("Criterion、BFI 影评人榜、BFI 导演榜与 TSPDT")}>
+          {demo && tr("示例 · ")}
+          {tr("全部片单")}
         </span>
-        <button aria-label="关闭那年的今天" onClick={close}>
+        <button aria-label={tr("关闭那年的今天")} onClick={close}>
           <X size={23} />
         </button>
       </div>
@@ -178,21 +183,21 @@ export function Anniversary({ calendar, index, demo, choose, close, sync }) {
             aria-live="polite"
             aria-atomic="true"
           >
-            <span>{current === today ? "今天" : "往年观影日"}</span>
-            <strong aria-label={monthDay(current)}>
+            <span>{current === today ? tr("今天") : tr("往年观影日")}</span>
+            <strong aria-label={tr(monthDay(current))}>
               {current.slice(0, 2)}
               <i>/</i>
               {current.slice(3)}
             </strong>
             <p>
               {rows.length
-                ? "往年同日 · " + rows.length + " 次观看"
-                : "往年的这一天还没有观影记录"}
+                ? tr("往年同日 · ") + rows.length + tr(" 次观看")
+                : tr("往年的这一天还没有观影记录")}
             </p>
           </div>
           {film && (
             <span className="anniversary-credit">
-              {label(film)} · {stamp(preview.entry.date)}
+              {label(film)} · {tr(stamp(preview.entry.date))}
             </span>
           )}
         </div>
@@ -210,22 +215,26 @@ export function Anniversary({ calendar, index, demo, choose, close, sync }) {
         ) : nearest ? (
           <button
             className="anniversary-nearest"
-            aria-label="查看最近的观影日"
+            aria-label={tr("查看最近的观影日")}
             onClick={() => turnTo(nearest)}
           >
             <Thumbnail film={film} />
             <span>
-              <small>最近的往年观影日 · {monthDay(nearest)}</small>
+              <small>
+                {tr("最近的往年观影日 ·")} {tr(monthDay(nearest))}
+              </small>
               <strong>{label(film)}</strong>
             </span>
-            <span className="anniversary-enter">去看看</span>
+            <span className="anniversary-enter">{tr("去看看")}</span>
             <ArrowRight size={20} />
           </button>
         ) : (
           <div className="anniversary-empty">
-            <p>同步豆瓣「看过」或补记往年的观看日期，就能在这里重温。</p>
+            <p>
+              {tr("同步豆瓣「看过」或补记往年的观看日期，就能在这里重温。")}
+            </p>
             <button className="outline" onClick={sync}>
-              我的数据 <ArrowRight size={16} />
+              {tr("我的数据")} <ArrowRight size={16} />
             </button>
           </div>
         )}
@@ -233,16 +242,16 @@ export function Anniversary({ calendar, index, demo, choose, close, sync }) {
       {canStep && (
         <div className="anniversary-nav">
           <button
-            aria-label="上一个观影日"
-            title="上一个观影日（←）"
+            aria-label={tr("上一个观影日")}
+            title={tr("上一个观影日（←）")}
             onClick={() => step(-1)}
           >
             <ArrowLeft />
           </button>
           <label>
-            选择日期 <CaretDown size={16} />
+            {tr("选择日期")} <CaretDown size={16} />
             <select
-              aria-label="选择观影月日"
+              aria-label={tr("选择观影月日")}
               value={current}
               onChange={(e) =>
                 setPicked(e.target.value === today ? null : e.target.value)
@@ -250,25 +259,25 @@ export function Anniversary({ calendar, index, demo, choose, close, sync }) {
             >
               {datesWithToday.map((md) => (
                 <option key={md} value={md}>
-                  {monthDay(md)}
-                  {md === today && " · 今天"}
+                  {tr(monthDay(md))}
+                  {md === today && tr(" · 今天")}
                 </option>
               ))}
             </select>
           </label>
           <button
-            aria-label="下一个观影日"
-            title="下一个观影日（→）"
+            aria-label={tr("下一个观影日")}
+            title={tr("下一个观影日（→）")}
             onClick={() => step(1)}
           >
             <ArrowRight />
           </button>
           <button
-            aria-label="回到今天"
+            aria-label={tr("回到今天")}
             disabled={current === today}
             onClick={() => turnTo(today)}
           >
-            回到今天
+            {tr("回到今天")}
           </button>
         </div>
       )}

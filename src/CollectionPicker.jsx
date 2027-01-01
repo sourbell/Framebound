@@ -1,3 +1,4 @@
+import { useText } from "./Language.jsx";
 import { useId, useRef, useState } from "react";
 import { CaretDown, Check } from "@phosphor-icons/react";
 import { polls } from "./polls.js";
@@ -17,6 +18,7 @@ const sources = [
 ];
 
 export function CollectionPicker({ source, change }) {
+  const tr = useText();
   const id = useId(),
     menu = useRef(null),
     trigger = useRef(null);
@@ -42,7 +44,8 @@ export function CollectionPicker({ source, change }) {
         className="collection-trigger"
         ref={trigger}
         aria-label={
-          "切换片单，当前 " + [current[1], current[3]].filter(Boolean).join(" ")
+          tr("切换片单，当前 ") +
+          [tr(current[1]), tr(current[3])].filter(Boolean).join(" ")
         }
         aria-expanded={expanded}
         popoverTarget={id}
@@ -55,7 +58,7 @@ export function CollectionPicker({ source, change }) {
         id={id}
         popover="auto"
         role="group"
-        aria-label="选择片单"
+        aria-label={tr("选择片单")}
         className="collection-menu"
         onToggle={(e) => {
           const shown = e.newState === "open";
@@ -86,8 +89,8 @@ export function CollectionPicker({ source, change }) {
           >
             <span>
               {name}
-              {pollName && <b>{pollName}</b>}
-              <small>{subtitle}</small>
+              {pollName && <b>{tr(pollName)}</b>}
+              <small>{tr(subtitle)}</small>
             </span>
             {value === source && <Check weight="bold" size={18} />}
           </button>

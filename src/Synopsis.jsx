@@ -1,3 +1,4 @@
+import { useText } from "./Language.jsx";
 import { useEffect, useState } from "react";
 import { ArrowUpRight } from "@phosphor-icons/react";
 import { createReader, previewText } from "./synopsis.js";
@@ -8,6 +9,7 @@ import { bridge, settings } from "./runtime.js";
 const reader = bridge?.synopsis && createReader(bridge.synopsis, settings);
 
 export function Synopsis({ id, active, open }) {
+  const tr = useText();
   const [text, setText] = useState(() => reader?.peek(id)?.text);
   const [problem, setProblem] = useState(null);
   const [attempt, retry] = useState(0);
@@ -44,26 +46,26 @@ export function Synopsis({ id, active, open }) {
     return (
       <button
         className="synopsis"
-        aria-label="展开豆瓣简介"
+        aria-label={tr("展开豆瓣简介")}
         aria-haspopup="dialog"
         onClick={() => open("synopsis", { id, text })}
       >
         <span>{previewText(text)}</span>
-        <span className="read-more">展开</span>
+        <span className="read-more">{tr("展开")}</span>
       </button>
     );
   return (
     <div className="synopsis synopsis-status" role="status">
       {problem === "reload" ? (
         <>
-          与豆瓣页面的连接已断开。
+          {tr("与豆瓣页面的连接已断开。")}
           <Reconnect />
         </>
       ) : problem === "blocked" ? (
-        "豆瓣暂时限制了访问，已暂停读取简介。"
+        tr("豆瓣暂时限制了访问，已暂停读取简介。")
       ) : problem ? (
         <>
-          豆瓣简介暂时无法加载
+          {tr("豆瓣简介暂时无法加载")}
           <button
             className="underline"
             onClick={() => {
@@ -71,19 +73,20 @@ export function Synopsis({ id, active, open }) {
               retry((n) => n + 1);
             }}
           >
-            重试
+            {tr("重试")}
           </button>
         </>
       ) : text === "" ? (
-        "豆瓣暂无简介"
+        tr("豆瓣暂无简介")
       ) : (
-        "正在读取豆瓣简介…"
+        tr("正在读取豆瓣简介…")
       )}
     </div>
   );
 }
 
 export function FullSynopsis({ entry }) {
+  const tr = useText();
   return (
     <div className="full-synopsis">
       <a
@@ -91,7 +94,7 @@ export function FullSynopsis({ entry }) {
         target="_blank"
         rel="noopener noreferrer"
       >
-        豆瓣电影 · 剧情简介 <ArrowUpRight size={16} />
+        {tr("豆瓣电影 · 剧情简介")} <ArrowUpRight size={16} />
       </a>
       {entry.text.split("\n").map((paragraph, i) => (
         <p key={i}>{paragraph}</p>

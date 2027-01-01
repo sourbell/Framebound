@@ -1,3 +1,4 @@
+import { useText, LanguageMenu } from "./Language.jsx";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -16,6 +17,8 @@ import { Panel } from "./Diary.jsx";
 import { stamp } from "./collection.js";
 import { external } from "./Film.jsx";
 import { SeriesCover, SeriesDetail } from "./SeriesDetail.jsx";
+import { ArchiveDetail, Cover } from "./MyCollection.jsx";
+import { seriesJournal } from "./myCollection.js";
 import { SeasonDiary } from "./SeasonDiary.jsx";
 import { SeasonMatch } from "./SeasonMatch.jsx";
 import { EpisodeProgress } from "./EpisodeProgress.jsx";
@@ -27,7 +30,9 @@ import {
   episodeInfo,
   filterHistory,
   filterSeries,
+  inHistoryList,
   lists,
+  localKey,
   nextSeason,
   regionName,
   regions,
@@ -105,18 +110,19 @@ const top = () =>
   });
 
 function Menu({ label, value, options, change }) {
+  const tr = useText();
   return (
     <label className="tv-select">
-      <span>{options[value]}</span>
+      <span>{tr(options[value])}</span>
       <CaretDown size={14} weight="bold" />
       <select
         value={value}
-        aria-label={label}
+        aria-label={tr(label)}
         onChange={(e) => change(e.target.value)}
       >
         {Object.entries(options).map(([id, name]) => (
           <option value={id} key={id}>
-            {name}
+            {tr(name)}
           </option>
         ))}
       </select>
@@ -125,6 +131,7 @@ function Menu({ label, value, options, change }) {
 }
 
 function ListNav({ list, chooseList, searching }) {
+  const tr = useText();
   const strip = useRef();
   useLayoutEffect(() => {
     const node = strip.current;
@@ -145,7 +152,7 @@ function ListNav({ list, chooseList, searching }) {
         ref={strip}
         className="tv-tabs tv-lists"
         role="group"
-        aria-label="剧集榜单"
+        aria-label={tr("剧集榜单")}
       >
         {Object.entries(labels).map(([id, name]) => (
           <button
@@ -153,17 +160,17 @@ function ListNav({ list, chooseList, searching }) {
             aria-pressed={list === id}
             title={
               id === "all"
-                ? "从各榜轮流选剧，同一部剧只展示一次"
-                : lists[id].name + " · " + lists[id].detail
+                ? tr("从各榜轮流选剧，同一部剧只展示一次")
+                : tr(lists[id].name) + " · " + tr(lists[id].detail)
             }
             onClick={() => chooseList(id)}
           >
-            {name}
+            {tr(name)}
           </button>
         ))}
       </div>
       <Menu
-        label="选择剧单"
+        label={tr("选择剧单")}
         value={list}
         options={
           list ? labels : { "": searching ? "跨榜搜索" : "跨榜收录", ...labels }
@@ -185,6 +192,7 @@ function Card({
   query,
   activeSeason,
 }) {
+  const tr = useText();
   const { show, source } = row;
   const state = scopeOf(row, library.progress.get(show.id));
   const caption = source?.year
@@ -225,16 +233,19 @@ function Card({
               : state.seasons[0]?.poster
           }
         />
-        <b title={sourceTitle(show, source)}>
-          {caption}
-          {mixed && show.listCount > 1 && " · " + show.listCount + " 榜"}
+        <b title={tr(sourceTitle(show, source))}>
+          {tr(caption)}
+          {mixed && show.listCount > 1 && " · " + show.listCount + tr(" 榜")}
         </b>
         {state.suggested && status === "review" ? (
           <span className="tv-pin">
-            {state.seasons.filter((s) => s.suggested).length} 季待核对
+            {state.seasons.filter((s) => s.suggested).length} {tr("季待核对")}
           </span>
         ) : state.inProgress ? (
-          <span className="tv-pin">在追 · E{state.inProgress.episode}</span>
+          <span className="tv-pin">
+            {tr("在追 · E")}
+            {state.inProgress.episode}
+          </span>
         ) : state.seen ? (
           <span className="tv-pin">
             <Check size={14} weight="bold" />
@@ -242,55 +253,60 @@ function Card({
               ? state.seen + "/" + state.seasons.length
               : source?.episode
                 ? show.whole
-                  ? "整剧记录"
-                  : "看过本季"
-                : "看过"}
+                  ? tr("整剧记录")
+                  : tr("看过本季")
+                : tr("看过")}
           </span>
         ) : state.legacy ? (
-          <span className="tv-pin">分季补记</span>
+          <span className="tv-pin">{tr("分季补记")}</span>
         ) : state.wish ? (
-          <span className="tv-pin wish">想看</span>
+          <span className="tv-pin wish">{tr("想看")}</span>
         ) : (
-          state.unresolved > 0 && <span className="tv-pin wish">待核对</span>
+          state.unresolved > 0 && (
+            <span className="tv-pin wish">{tr("待核对")}</span>
+          )
         )}
       </span>
       <strong title={show.cn}>{edition.cn}</strong>
       {next && focus.episode ? (
         <small className="tv-plan-line">
           <em>
-            {seasonName(show, next)} ·{" "}
+            {tr(seasonName(show, next))} ·{" "}
             {resume
-              ? "第 " + resume + " 集接着看"
-              : "已至第 " + focus.episode + " 集"}
+              ? tr("第 {0} 集接着看", resume)
+              : tr("已至第 {0} 集", focus.episode)}
           </em>
         </small>
       ) : next ? (
         <small className="tv-plan-line">
           <em>
-            {state.gap && state.firstMissing?.n === next ? "漏看 " : "接续 "}
-            {seasonName(show, next)}
+            {state.gap && state.firstMissing?.n === next
+              ? tr("漏看 ")
+              : tr("接续 ")}
+            {tr(seasonName(show, next))}
           </em>
           {state.unresolved
-            ? " · 待核对 " + state.unresolved
-            : " · 还差 " + state.remaining + " 季"}
+            ? tr(" · 待核对 ") + state.unresolved
+            : tr(" · 还差 ") + state.remaining + tr(" 季")}
         </small>
       ) : source?.year ? (
         <small>
-          {source.year} 年获{source.nominee ? "提名" : "奖"}
+          {source.year} {tr("年获")}
+          {source.nominee ? tr("提名") : tr("奖")}
           <i>·</i>
-          {scope || (show.whole ? "整剧" : show.ids.length + " 季")}
+          {tr(scope || (show.whole ? "整剧" : show.ids.length + " 季"))}
         </small>
       ) : (
         <small>
-          {scope || (source ? regionName(show) : edition.year)}
+          {tr(scope || (source ? regionName(show) : edition.year))}
           <i>·</i>
           {scope && !source.episode
             ? show.volumes?.[source.season]?.[0] || show.year
             : show.whole
-              ? "整剧"
+              ? tr("整剧")
               : show.editions && coverSeason
-                ? seasonName(show, coverSeason)
-                : show.ids.length + " 季"}
+                ? tr(seasonName(show, coverSeason))
+                : tr(show.ids.length + " 季")}
         </small>
       )}
     </button>
@@ -306,6 +322,7 @@ function PickEpisode({
   familiarOnly,
   setFamiliarOnly,
 }) {
+  const tr = useText();
   const { show, source } = row;
   const familiar =
     !show.whole && scopeOf(row, library.progress.get(show.id)).done;
@@ -313,10 +330,10 @@ function PickEpisode({
     (r) => !r.show.whole && scopeOf(r, library.progress.get(r.show.id)).done,
   ).length;
   return (
-    <Panel title="今晚看一集" close={close}>
+    <Panel title={tr("今晚看一集")} close={close}>
       <div className="tv-pick">
         <div className="eyebrow">
-          <MoonStars size={20} /> 今晚看一集
+          <MoonStars size={20} /> {tr("今晚看一集")}
         </div>
         <div className="tv-pair" aria-live="polite">
           <SeriesCover
@@ -327,15 +344,18 @@ function PickEpisode({
             }
           />
           <div>
-            <small>《滚石》百佳单集　#{source.rank}</small>
+            <small>
+              {tr("《滚石》百佳单集 #")}
+              {source.rank}
+            </small>
             <h2>{show.cn}</h2>
-            <strong>{scopeName(show, source)}</strong>
+            <strong>{tr(scopeName(show, source))}</strong>
           </div>
         </div>
         <p>
           {familiar
-            ? "你看过这一季。今晚，重温其中一集。"
-            : "这一季还没有独立的观看记录。建议按顺序看，以免剧透。"}
+            ? tr("你看过这一季。今晚，重温其中一集。")
+            : tr("这一季还没有独立的观看记录。建议按顺序看，以免剧透。")}
         </p>
         {!!seenCount && (
           <label className="tv-safe">
@@ -344,11 +364,11 @@ function PickEpisode({
               checked={familiarOnly}
               onChange={(e) => setFamiliarOnly(e.target.checked)}
             />
-            只抽看过的季 · 可选 {seenCount} 集
+            {tr("只抽看过的季 · 可选")} {seenCount} {tr("集")}
           </label>
         )}
         {familiarOnly && seenCount === 1 && (
-          <small>取消勾选后，可从全部百佳单集中抽取。</small>
+          <small>{tr("取消勾选后，可从全部百佳单集中抽取。")}</small>
         )}
         <div className="tv-pick-tools">
           <Player
@@ -361,12 +381,12 @@ function PickEpisode({
           />
           <button onClick={reroll} disabled={familiarOnly && seenCount < 2}>
             <ArrowsClockwise />
-            换一集
+            {tr("换一集")}
           </button>
         </div>
         <div className="footer">
           <button className="primary" onClick={() => locate(show, source)}>
-            在书架查看 <ArrowRight />
+            {tr("在书架查看")} <ArrowRight />
           </button>
         </div>
       </div>
@@ -374,12 +394,50 @@ function PickEpisode({
   );
 }
 
-function Journal({ history, go, openData, edit, view, updateView, cloud }) {
+const membershipOptions = { "": "全部", listed: "已入榜", unlisted: "未入榜" };
+
+function Journal({
+  data,
+  filmIndex,
+  films,
+  library,
+  family,
+  saveType,
+  locateArchive,
+  go,
+  openData,
+  edit,
+  view,
+  updateView,
+}) {
+  const tr = useText();
   const { limit, filter } = view;
-  const rows = useMemo(
-    () => filterHistory(history, { ...filter, year: filter.year?.slice(1) }),
+  const { Print = Cover, cloud } = family ?? {};
+  const [opened, open] = useState(null);
+  const history = useMemo(
+    () => seriesJournal(data, filmIndex, films, library),
+    [data, filmIndex, films, library],
+  );
+  const current =
+    opened && history.find((r) => r.item?.key === opened.subject)?.item;
+  const membership = filter.membership || "";
+  const scoped = useMemo(
+    () =>
+      filterHistory(history, {
+        ...filter,
+        membership: "",
+        year: filter.year?.slice(1),
+      }),
     [history, filter],
   );
+  const rows = membership ? filterHistory(scoped, { membership }) : scoped;
+  const keys = { listed: new Set(), unlisted: new Set() };
+  for (const row of scoped) {
+    const bucket = inHistoryList(row) ? "listed" : "unlisted";
+    keys[bucket].add(row.item?.key ?? localKey(row.show, row.n));
+  }
+  const counts = { listed: keys.listed.size, unlisted: keys.unlisted.size };
+  counts[""] = counts.listed + counts.unlisted;
   const years = Array.from(
     new Set(history.map((row) => row.date?.slice(0, 4) || "unknown")),
   );
@@ -389,26 +447,43 @@ function Journal({ history, go, openData, edit, view, updateView, cloud }) {
   return (
     <section className="tv-journal">
       <div className="tv-kicker">SERIES　 /　 WATCH HISTORY</div>
-      <h1>追剧历程</h1>
+      <h1>{tr("追剧历程")}</h1>
       {history.length ? (
         <>
-          <p role="status">
-            {new Set(rows.map((r) => r.show.id)).size} 部剧 · {rows.length}{" "}
-            条记录 · 按观看日期从近到远
-          </p>
+          <div className="tv-history-summary">
+            <div className="tv-tabs" role="group" aria-label={tr("榜单收录")}>
+              {Object.entries(membershipOptions).map(([id, label]) => (
+                <button
+                  key={id}
+                  aria-label={tr(label)}
+                  aria-pressed={membership === id}
+                  onClick={() => update({ membership: id })}
+                >
+                  {tr(label)} <span>{counts[id]}</span>
+                </button>
+              ))}
+            </div>
+            <p role="status">
+              {tr(
+                "{0} 个剧集条目 · {1} 次观看 · 从近到远",
+                counts[membership],
+                rows.length,
+              )}
+            </p>
+          </div>
           <div className="tv-history-bar">
             <label className="tv-find">
               <MagnifyingGlass size={18} />
               <input
                 type="search"
-                placeholder="搜索剧名、季或札记"
-                aria-label="搜索我的追剧记录"
+                placeholder={tr("搜索剧名、季或札记")}
+                aria-label={tr("搜索我的追剧记录")}
                 value={filter.query || ""}
                 onChange={(e) => update({ query: e.target.value })}
               />
             </label>
             <Menu
-              label="观看年份"
+              label={tr("观看年份")}
               value={filter.year || ""}
               options={{
                 "": "全部年份",
@@ -422,13 +497,17 @@ function Journal({ history, go, openData, edit, view, updateView, cloud }) {
               change={(year) => update({ year })}
             />
             <Menu
-              label="观看地区"
+              label={tr("观看地区")}
               value={filter.region || ""}
-              options={{ "": "全部地区", ...regions }}
+              options={{
+                "": "全部地区",
+                ...regionsFor("all"),
+                unknown: "地区未知",
+              }}
               change={(region) => update({ region })}
             />
             <Menu
-              label="记录类型"
+              label={tr("记录类型")}
               value={filter.type || ""}
               options={{
                 "": "全部记录",
@@ -441,74 +520,93 @@ function Journal({ history, go, openData, edit, view, updateView, cloud }) {
           </div>
           {!rows.length && (
             <div className="tv-blank">
-              <p>没有符合条件的记录。</p>
+              <p>{tr("没有符合条件的记录。")}</p>
               <button
                 className="primary"
                 onClick={() => updateView({ filter: {}, limit: 36 })}
               >
-                清除筛选
+                {tr("清除筛选")}
               </button>
             </div>
           )}
         </>
       ) : (
         <p>
-          还没有匹配到剧集。
+          {tr("还没有看过的剧集。")}
           <button className="underline" onClick={openData}>
-            同步豆瓣 <ArrowRight />
+            {tr("同步豆瓣")} <ArrowRight />
           </button>
         </p>
       )}
       {rows.slice(0, limit).map((row) => {
-        const { show, date, n, note, repeat } = row;
+        const { show, date, n, note, repeat, item } = row;
+        const title = show && show.cn + " " + tr(seasonName(show, n));
+        const detail = () => open({ subject: item.key, entry: row.key });
+        const meta = show
+          ? [
+              tr(regionName(show)),
+              show.volumes?.[n]?.[0] || (n === 1 ? show.year : null),
+            ]
+          : [item.year, item.aliases?.find((a) => a !== item.title)];
         return (
           <div
-            key={[show.id, n, row.key].join(":")}
+            key={[item?.key ?? localKey(show, n), row.key].join(":")}
             className="tv-history-line"
           >
-            <button className="tv-entry" onClick={() => go(show, n)}>
-              <time>{stamp(date)}</time>
-              <SeriesCover show={show} season={n} syncedPoster={row.poster} />
+            <button
+              className="tv-entry"
+              aria-haspopup={show ? undefined : "dialog"}
+              onClick={show ? () => go(show, n) : detail}
+            >
+              <time>{tr(stamp(date))}</time>
+              {item ? (
+                <Print item={item} />
+              ) : (
+                <SeriesCover show={show} season={n} />
+              )}
               <span className="tv-entry-info">
                 <strong>
-                  {show.cn}　<em>{seasonName(show, n)}</em>
+                  {show ? (
+                    <>
+                      {show.cn}　<em>{tr(seasonName(show, n))}</em>
+                    </>
+                  ) : (
+                    item.title
+                  )}
                 </strong>
                 <small>
-                  {note ||
-                    [
-                      regionName(show),
-                      show.volumes?.[n]?.[0] || (n === 1 ? show.year : null),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
+                  {[
+                    !membership &&
+                      (inHistoryList(row) ? tr("已入榜") : tr("未入榜")),
+                    note ||
+                      (!row.otherNote && meta.filter(Boolean).join(" · ")),
+                    row.otherNote && tr("电影页札记：") + row.otherNote,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </small>
               </span>
               <small>
                 {repeat
-                  ? "重看"
+                  ? tr("重看")
                   : row.local
                     ? cloud
-                      ? "帧藏"
-                      : "本机"
-                    : "豆瓣"}
+                      ? tr("帧藏")
+                      : tr("本机")
+                    : tr("豆瓣")}
               </small>
               <ArrowRight />
+              {!show && <span className="tv-read-entry">{tr("详情")}</span>}
             </button>
-            <button
-              className="tv-read-entry"
-              aria-label={
-                "查看" +
-                show.cn +
-                " " +
-                seasonName(show, n) +
-                " " +
-                stamp(date) +
-                "的札记"
-              }
-              onClick={() => edit(row)}
-            >
-              札记
-            </button>
+            {show && (
+              <button
+                className="tv-read-entry"
+                aria-label={tr("查看{0}的札记", title + " " + tr(stamp(date)))}
+                onClick={() => edit(row)}
+              >
+                {tr("札记")}
+              </button>
+            )}
           </div>
         );
       })}
@@ -517,8 +615,22 @@ function Journal({ history, go, openData, edit, view, updateView, cloud }) {
           className="tv-more"
           onClick={() => updateView({ filter, limit: limit + 36 })}
         >
-          更早的记录 <CaretDown />
+          {tr("更早的记录")} <CaretDown />
         </button>
+      )}
+      {current && (
+        <ArchiveDetail
+          item={current}
+          entryKey={opened.entry}
+          cloud={cloud}
+          Print={Print}
+          Picker={family?.Picker}
+          note={family?.note}
+          close={() => open(null)}
+          locate={locateArchive}
+          override={data.subjectTypes?.[current.id]}
+          saveType={(kind) => saveType(current.id, kind, data)}
+        />
       )}
     </section>
   );
@@ -526,6 +638,10 @@ function Journal({ history, go, openData, edit, view, updateView, cloud }) {
 
 export function SeriesShelf({
   family,
+  filmIndex,
+  films,
+  saveType,
+  locateArchive,
   brand,
   change,
   data,
@@ -536,6 +652,7 @@ export function SeriesShelf({
   reviewApi,
   blocked,
 }) {
+  const tr = useText();
   const [tab, setTab] = useState(initialView?.tab ?? "shelf");
   const [journal, setJournal] = useState(
     initialView?.journal ?? { filter: {}, limit: 36 },
@@ -607,7 +724,7 @@ export function SeriesShelf({
   }
   const active = lists[filter.list];
   const mixed = filter.list === "all";
-  const unit = mixed ? " 部" : " 项";
+  const unit = mixed ? tr(" 部剧") : tr(" 项");
   useEffect(() => {
     if (tab !== "shelf" || !filter.list) return;
     try {
@@ -787,7 +904,7 @@ export function SeriesShelf({
         e.altKey ||
         e.ctrlKey ||
         e.metaKey ||
-        document.querySelector("[popover]:popover-open")
+        document.querySelector("[popover]:popover-open, dialog[open]")
       )
         return;
       if (e.key === "Escape" && searching) {
@@ -820,12 +937,12 @@ export function SeriesShelf({
     <>
       <header className={raised || !row || tab === "journal" ? "solid" : ""}>
         <div className="brand">
-          <button onClick={() => clear()} aria-label="帧藏 · 剧集首页">
+          <button onClick={() => clear()} aria-label={tr("帧藏 · 剧集首页")}>
             {brand}
           </button>
           <CollectionPicker source="series" change={change} />
         </div>
-        <nav aria-label="剧集导航">
+        <nav aria-label={tr("剧集导航")}>
           {Object.entries(tabs).map(([key, label]) => (
             <button
               className="tab"
@@ -833,7 +950,7 @@ export function SeriesShelf({
               aria-pressed={tab === key}
               onClick={() => visit(key)}
             >
-              {label}
+              {tr(label)}
             </button>
           ))}
           <button
@@ -849,13 +966,13 @@ export function SeriesShelf({
               })
             }
           >
-            我的收藏
+            {tr("我的收藏")}
           </button>
         </nav>
         <div className="tools">
           <button
-            aria-label="搜索剧集"
-            title={tab === "shelf" ? "跨榜搜索剧集  /" : "搜索剧集  /"}
+            aria-label={tr("搜索剧集")}
+            title={tab === "shelf" ? tr("跨榜搜索剧集  /") : tr("搜索剧集  /")}
             onClick={() => beginSearch()}
           >
             <MagnifyingGlass size={23} />
@@ -863,7 +980,7 @@ export function SeriesShelf({
           <button
             className="tonight-trigger"
             aria-haspopup="dialog"
-            aria-label="今晚看一集"
+            aria-label={tr("今晚看一集")}
             onClick={() => {
               const safe = !!tonight(library, null, () => 0, {
                 familiarOnly: true,
@@ -873,26 +990,27 @@ export function SeriesShelf({
             }}
           >
             <MoonStars size={22} />
-            <span>今晚看一集</span>
+            <span>{tr("今晚看一集")}</span>
           </button>
+          <LanguageMenu />
           {family ? (
             family.trigger(openData)
           ) : (
             <>
               <button
-                aria-label="同步豆瓣"
+                aria-label={tr("同步豆瓣")}
                 aria-haspopup="dialog"
                 onClick={openData}
               >
                 <ArrowsClockwise size={22} />
-                <span>同步豆瓣</span>
+                <span>{tr("同步豆瓣")}</span>
               </button>
               <a
                 href="https://movie.douban.com/"
                 {...external}
-                aria-label="返回豆瓣"
+                aria-label={tr("返回豆瓣")}
               >
-                <span>返回豆瓣</span>
+                <span>{tr("返回豆瓣")}</span>
                 <ArrowUpRight size={17} />
               </a>
             </>
@@ -901,8 +1019,13 @@ export function SeriesShelf({
       </header>
       {tab === "journal" ? (
         <Journal
-          cloud={family?.cloud}
-          history={library.history}
+          family={family}
+          data={data}
+          filmIndex={filmIndex}
+          films={films}
+          library={library}
+          saveType={saveType}
+          locateArchive={locateArchive}
           view={journal}
           updateView={setJournal}
           go={(show, n) => locate(show, null, show.legacy ? 1 : n)}
@@ -950,25 +1073,29 @@ export function SeriesShelf({
             <div
               className="tv-review-seasons"
               role="group"
-              aria-label="本剧待核对的季"
+              aria-label={tr("本剧待核对的季")}
             >
-              <span>本剧待核对</span>
+              <span>{tr("本剧待核对")}</span>
               {suggestions.map((s) => (
                 <button
                   key={s.n}
                   aria-current={season === s.n}
                   onClick={() => openMatch(s.n)}
                 >
-                  {seasonName(row.show, s.n)} <ArrowRight size={14} />
+                  {tr(seasonName(row.show, s.n))} <ArrowRight size={14} />
                 </button>
               ))}
-              <small>确认前不计入豆瓣匹配</small>
+              <small>{tr("确认前不计入豆瓣匹配")}</small>
             </div>
           )}
-          <section className="tv-archive" ref={results} aria-label="剧集目录">
+          <section
+            className="tv-archive"
+            ref={results}
+            aria-label={tr("剧集目录")}
+          >
             <div className="tv-bar">
               {plan ? (
-                <div className="tv-tabs" role="group" aria-label="地区">
+                <div className="tv-tabs" role="group" aria-label={tr("地区")}>
                   {Object.entries({ "": "全部", ...regions }).map(
                     ([ct, name]) => (
                       <button
@@ -976,7 +1103,7 @@ export function SeriesShelf({
                         aria-pressed={filter.region === ct}
                         onClick={() => apply({ region: ct })}
                       >
-                        {name}
+                        {tr(name)}
                       </button>
                     ),
                   )}
@@ -990,7 +1117,7 @@ export function SeriesShelf({
               )}
               {standalone ? (
                 <button className="tv-return-list" onClick={() => clear()}>
-                  返回榜单 <ArrowRight size={16} />
+                  {tr("返回榜单")} <ArrowRight size={16} />
                 </button>
               ) : (
                 <div className="tv-menus">
@@ -1002,25 +1129,25 @@ export function SeriesShelf({
                         apply({ winnersOnly: !filter.winnersOnly })
                       }
                     >
-                      只看获奖
+                      {tr("只看获奖")}
                     </button>
                   )}
                   {!plan && !active?.award && (
                     <Menu
-                      label="制片地区"
+                      label={tr("制片地区")}
                       options={{ "": "全部地区", ...regionOptions }}
                       value={filter.region}
                       change={(region) => apply({ region })}
                     />
                   )}
                   <Menu
-                    label="观看进度"
+                    label={tr("观看进度")}
                     options={statusOptions}
                     value={filter.status}
                     change={(status) => apply({ status })}
                   />
                   <Menu
-                    label="排列顺序"
+                    label={tr("排列顺序")}
                     options={
                       plan
                         ? planOrder
@@ -1037,13 +1164,13 @@ export function SeriesShelf({
                   />
                   {!searching && (
                     <button
-                      aria-label="在目录搜索"
+                      aria-label={tr("在目录搜索")}
                       title={
                         plan
-                          ? "搜索补完计划"
+                          ? tr("搜索补完计划")
                           : mixed
-                            ? "搜索全部收录"
-                            : "在本榜搜索"
+                            ? tr("搜索全部收录")
+                            : tr("在本榜搜索")
                       }
                       onClick={() => beginSearch(false)}
                     >
@@ -1060,15 +1187,15 @@ export function SeriesShelf({
                     ref={search}
                     aria-label={
                       active?.award
-                        ? "搜索剧名、颁奖年或届次"
-                        : "搜索剧名、年份或排名"
+                        ? tr("搜索剧名、颁奖年或届次")
+                        : tr("搜索剧名、年份或排名")
                     }
                     placeholder={
                       active?.award
-                        ? "剧名、颁奖年或届次"
+                        ? tr("剧名、颁奖年或届次")
                         : !active && !plan
-                          ? "跨榜搜索剧名或年份"
-                          : "剧名、年份或 #排名"
+                          ? tr("跨榜搜索剧名或年份")
+                          : tr("剧名、年份或 #排名")
                     }
                     value={filter.query}
                     onChange={(e) => apply({ query: e.target.value })}
@@ -1083,7 +1210,7 @@ export function SeriesShelf({
                       }
                     }}
                   />
-                  <button aria-label="关闭搜索" onClick={closeSearch}>
+                  <button aria-label={tr("关闭搜索")} onClick={closeSearch}>
                     <X />
                   </button>
                 </label>
@@ -1096,33 +1223,35 @@ export function SeriesShelf({
                     <a
                       href={active.url}
                       {...external}
-                      title={"查看原榜 · " + active.name}
+                      title={tr("查看原榜 · ") + tr(active.name)}
                     >
-                      {active.name} · {active.detail}
+                      {tr(active.name)} · {tr(active.detail)}
                       <ArrowUpRight size={14} />
                     </a>
                     {active.reference && (
                       <a href={active.reference[1]} {...external}>
-                        {active.reference[0]} <ArrowUpRight size={14} />
+                        {tr(active.reference[0])} <ArrowUpRight size={14} />
                       </a>
                     )}
                   </span>
                 ) : mixed ? (
                   <span className="tv-mixed">
-                    {Object.keys(lists).length} 份榜单 · 同剧只计一次
+                    {Object.keys(lists).length} {tr("份榜单 · 同剧只计一次")}
                   </span>
                 ) : plan ? (
-                  <span>正在追，或还没看齐的剧</span>
+                  <span>{tr("正在追，或还没看齐的剧")}</span>
                 ) : standalone ? (
-                  <span>本季未入榜 · 其他季的收录可点剧名下的标记查看</span>
+                  <span>
+                    {tr("本季未入榜 · 其他季的收录可点剧名下的标记查看")}
+                  </span>
                 ) : (
                   <span>
                     {reviewing
-                      ? "跨榜核对"
+                      ? tr("跨榜核对")
                       : searching
-                        ? "跨榜搜索"
-                        : "跨榜收录"}{" "}
-                    · {rows.length} 部
+                        ? tr("跨榜搜索")
+                        : tr("跨榜收录")}{" "}
+                    · {rows.length} {tr("部剧")}
                   </span>
                 )}
                 {!standalone && (
@@ -1130,10 +1259,16 @@ export function SeriesShelf({
                     role="status"
                     title={
                       filter.list === "rs"
-                        ? "只对照该集所在季的看过记录，不代表单集打卡。整剧条目不推算分季。"
+                        ? tr(
+                            "只对照该集所在季的看过记录，不代表单集打卡。整剧条目不推算分季。",
+                          )
                         : mixed
-                          ? "有任一季或整剧的看过记录即计入，同剧跨榜、跨季只计一次。"
-                          : "有看过记录即计入，限定季只对照入选季；不等于已看齐。"
+                          ? tr(
+                              "有任一季或整剧的看过记录即计入，同剧跨榜、跨季只计一次。",
+                            )
+                          : tr(
+                              "有看过记录即计入，限定季只对照入选季；不等于已看齐。",
+                            )
                     }
                   >
                     {filter.list && (
@@ -1142,24 +1277,26 @@ export function SeriesShelf({
                       </span>
                     )}
                     {plan
-                      ? rows.length + " 部待补完"
+                      ? tr("{0} 部待补完", rows.length)
                       : filter.list
-                        ? (filter.list === "rs" ? "对应季看过 " : "看过 ") +
+                        ? (filter.list === "rs"
+                            ? tr("对应季看过 ")
+                            : tr("看过 ")) +
                           progress +
                           " / " +
                           total +
                           unit
-                        : "看过 " + progress + " 部"}
+                        : tr("看过 ") + progress + tr(" 部剧")}
                     {filter.list &&
                       total !== rows.length &&
-                      " · 筛出 " + rows.length + unit}
+                      tr(" · 筛出 ") + rows.length + unit}
                   </span>
                 )}
                 {!plan && library.suggestions > 0 && (
                   <button className="tv-review-queue" onClick={reviewQueue}>
                     {filter.status === "review"
-                      ? "返回书架"
-                      : library.suggestions + " 季有匹配建议"}{" "}
+                      ? tr("返回书架")
+                      : library.suggestions + tr(" 季有匹配建议")}{" "}
                     <ArrowRight size={15} />
                   </button>
                 )}
@@ -1167,7 +1304,7 @@ export function SeriesShelf({
               {rows.length > pageSize && (
                 <div className="tv-page">
                   <button
-                    aria-label="上一页"
+                    aria-label={tr("上一页")}
                     onClick={() => turn(-1)}
                     disabled={!page}
                   >
@@ -1179,7 +1316,7 @@ export function SeriesShelf({
                     {rows.length}
                   </span>
                   <button
-                    aria-label="下一页"
+                    aria-label={tr("下一页")}
                     onClick={() => turn(1)}
                     disabled={(page + 1) * pageSize >= rows.length}
                   >
@@ -1219,7 +1356,7 @@ export function SeriesShelf({
                 {rows.length > pageSize && (
                   <div className="tv-bottom">
                     <button disabled={!page} onClick={() => turn(-1)}>
-                      <CaretLeft /> 上一页
+                      <CaretLeft /> {tr("上一页")}
                     </button>
                     <span>
                       {page + 1} / {Math.ceil(rows.length / pageSize)}
@@ -1228,7 +1365,7 @@ export function SeriesShelf({
                       disabled={(page + 1) * pageSize >= rows.length}
                       onClick={() => turn(1)}
                     >
-                      下一页 <CaretRight />
+                      {tr("下一页")} <CaretRight />
                     </button>
                   </div>
                 )}
@@ -1237,23 +1374,23 @@ export function SeriesShelf({
               <div className="tv-blank">
                 <h2>
                   {filter.status === "review" && !library.suggestions
-                    ? "已核对所有匹配建议"
+                    ? tr("已核对所有匹配建议")
                     : plan && !filter.region && !filter.query && !filter.status
-                      ? "还没有待补完的剧"
-                      : "没有符合条件的剧集"}
+                      ? tr("还没有待补完的剧")
+                      : tr("没有符合条件的剧集")}
                 </h2>
                 <p>
                   {filter.status === "review" && !library.suggestions
                     ? family?.cloud
-                      ? "手动关联已存入你的片库。"
-                      : "手动关联保存在本机。"
+                      ? tr("手动关联已存入你的片库。")
+                      : tr("手动关联保存在本机。")
                     : plan && !filteredPlan
-                      ? "同步豆瓣，或在书架里补记看过的季。"
-                      : "试试清除筛选，或搜索原名。"}
+                      ? tr("同步豆瓣，或在书架里补记看过的季。")
+                      : tr("试试清除筛选，或搜索原名。")}
                 </p>
                 {active && filter.query.trim() && (
                   <button className="primary" onClick={() => beginSearch()}>
-                    跨榜搜索
+                    {tr("跨榜搜索")}
                   </button>
                 )}
                 <button
@@ -1265,22 +1402,22 @@ export function SeriesShelf({
                   }
                 >
                   {reviewing || (plan && !filteredPlan)
-                    ? "返回书架"
-                    : "清除筛选"}
+                    ? tr("返回书架")
+                    : tr("清除筛选")}
                 </button>
                 {plan && !filteredPlan && (
                   <button onClick={openData}>
-                    同步豆瓣 <ArrowRight />
+                    {tr("同步豆瓣")} <ArrowRight />
                   </button>
                 )}
               </div>
             )}
             <div className="tv-fineprint">
-              各榜去重后，已看过 {library.count} / {shows.length}{" "}
-              部剧，收录季看齐 {library.complete}{" "}
-              部。进度按收录季或整剧条目计算，不代表单集打卡。
+              {tr("各榜去重后，已看过")} {library.count} / {shows.length}{" "}
+              {tr("部剧，收录季看齐")} {library.complete}{" "}
+              {tr("部。进度按收录季或整剧条目计算，不代表单集打卡。")}
               <br />
-              分季图片索引：
+              {tr("分季图片索引：")}
               <a href="https://www.tvmaze.com/" {...external}>
                 TVmaze
               </a>
@@ -1291,7 +1428,8 @@ export function SeriesShelf({
               >
                 CC BY-SA 4.0
               </a>
-              {" · "}已按收录季筛选
+              {" · "}
+              {tr("已按收录季筛选")}
             </div>
           </section>
         </>

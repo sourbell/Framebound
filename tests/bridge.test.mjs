@@ -33,7 +33,7 @@ const page = (html, next = "", total = 1) => me + '<div class="grid-view">' + ht
 
 // Three isolated extension realms or a userscript sandbox (or both).
 // No browser, accounts, persisted state or external requests.
-function run(responses = [], path = "/framebound", topNav = "", installations = ["extension"], embedded = false) {
+function run(responses = [], path = "/framebound", topNav = "", installations = ["extension"], embedded = false, languageApi = {}) {
   const { document } = parseHTML('<html><body>'+topNav+'<nav id="db-nav-movie"><div class="nav-secondary"><ul></ul></div></nav></body></html>');
   let toTab, toWorker, action, opened, stopped = false;
   // linkedom doesn't implement the browser's document stream. Model its
@@ -104,7 +104,7 @@ function run(responses = [], path = "/framebound", topNav = "", installations = 
     if (installation === "extension") {
       vm.runInNewContext(content, {
         ...context,
-        chrome: { runtime: { ...runtime, onMessage: listener(cb => { toTab = cb; }) } },
+        chrome: { ...languageApi, runtime: { ...runtime, onMessage: listener(cb => { toTab = cb; }) } },
       });
     } else {
       const sandbox = { ...context, name: manifest.name, mount(api) {
@@ -181,7 +181,8 @@ test("extension name, toolbar and standalone page share the Framebound brand", a
   assert.deepEqual(manifest.content_scripts[0].js, ["douban.js"]);
   assert.equal(manifest.name, "帧藏 · Framebound");
   assert.equal(manifest.short_name, "Framebound");
-  assert.equal(manifest.action.default_title, "打开" + manifest.name);
+  assert.equal(manifest.action.default_title, "__MSG_openFramebound__");
+  assert.equal(JSON.parse(await script("_locales/zh_CN/messages.json")).openFramebound.message, "打开" + manifest.name);
   assert.equal(parseHTML(html).document.title, manifest.name);
 });
 
@@ -287,6 +288,41 @@ both("global navigation adds a single independent shortcut immediately after 豆
 
 const details = '<div id="content"><div class="article"><div class="subject">' +
   '<div id="info">电影资料</div><div id="rating-trend"></div></div></div></div>';
+
+test("a language change updates Douban inserts without changing links or reading personal data", async () => {
+  const key = "framebound.ui.language";
+  const listeners = [];
+  const api = {
+    i18n: { getUILanguage: () => "zh-HK" },
+    storage: {
+      local: {get: async k => { assert.equal(k, key); return {[k]:"en"}; }},
+      onChanged: { addListener: fn => listeners.push(fn) },
+    },
+  };
+  const home = run([], "/framebound", "", ["extension"], false, api);
+  const subject = run([], "/subject/1291557/", details, ["extension"], false, api);
+  const nav = subject.document.querySelector("[data-afterimage-nav]");
+  const imprint = subject.document.querySelector("[data-framebound-imprint]");
+  const links = [...imprint.querySelectorAll("a")];
+  assert.equal(nav.textContent, "幀藏 · Framebound");
+  assert.equal(home.document.documentElement.lang, "zh-TW");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(home.document.title, "Framebound");
+  assert.equal(nav.textContent, "Framebound");
+  assert.equal(links[0].textContent, "My history ↗");
+  assert.match(links[3].title, /Directors.*tied #9/);
+  const before = links.map(link => link.href);
+  listeners.forEach(fn => fn({[key]:{newValue:"zh-CN"}}, "local"));
+  assert.equal(home.document.title, manifest.name);
+  assert.equal(home.document.querySelector("iframe").title, manifest.name);
+  assert.equal(nav.textContent, manifest.name);
+  assert.match(links[3].title, /导演榜 并列 #9/);
+  listeners.forEach(fn => fn({[key]:{newValue:"auto"}}, "local"));
+  assert.equal(links[0].textContent, "我的紀錄 ↗");
+  assert.equal(subject.document.querySelector("#info").textContent, "电影资料");
+  assert.deepEqual([...imprint.querySelectorAll("a")].map(a=>a.href), before);
+  assert.deepEqual([...home.calls,...subject.calls], []);
+});
 
 both("subject imprints link exact public ranks and the diary without reading any account", run => {
   const { document, calls, stream } = run([], "/subject/1291557/?from=search", details);

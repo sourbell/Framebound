@@ -964,24 +964,41 @@ export function filterSeries(
   return rows;
 }
 
-export function filterHistory(history, { region, year, type, query = "" }) {
-  const words = query.trim().split(/\s+/).map(normalize);
+export function inHistoryList(row) {
+  return row.item ? row.item.listCount > 0 : !!sourceForSeason(row.show, row.n);
+}
+
+export function filterHistory(
+  history,
+  { region, year, type, membership, query = "" },
+) {
+  const words = query.trim().split(/\s+/).map(normalize).filter(Boolean);
   return history.filter((r) => {
-    if (region && r.show.ct !== region) return false;
+    if (membership && inHistoryList(r) !== (membership === "listed"))
+      return false;
+    if (region && (r.show?.ct || r.item?.show?.ct || "unknown") !== region)
+      return false;
     if (year && (r.date?.slice(0, 4) || "unknown") !== year) return false;
     if (
-      (type === "notes" && !r.note) ||
+      (type === "notes" && !r.note && !r.otherNote) ||
       (type === "repeat" && !r.repeat) ||
       (type === "first" && r.repeat)
     )
       return false;
+    if (!words.length) return true;
+    // Never search a whole card's concatenated notes: a match belongs only
+    // to the viewing on which the viewer wrote it.
     const text =
-      r.show.search +
+      (r.show?.search ?? "") +
       normalize(
         [
-          seasonName(r.show, r.n),
-          ...(r.show.titles?.[r.n - 1] ?? []),
+          r.item?.title,
+          ...(r.item?.aliases ?? []),
+          r.item?.id,
+          r.show && seasonName(r.show, r.n),
+          ...(r.show?.titles?.[r.n - 1] ?? []),
           r.note,
+          r.otherNote,
           r.date,
         ].join(" "),
       );

@@ -1,3 +1,4 @@
+import { useText, useLocale } from "./Language.jsx";
 import { useState, useLayoutEffect, useRef } from "react";
 import {
   BookmarkSimple,
@@ -27,10 +28,11 @@ import { coverArt, metadata, snapshots } from "./catalogue.js";
 import { SlipEditor, SlipText } from "./RewatchSlip.jsx";
 
 function FilmLocations({ film, source, locate }) {
+  const tr = useText();
   return (
     <nav
       className="film-locations"
-      aria-label="所在片单 · Criterion、BFI 2022 与 TSPDT"
+      aria-label={tr("所在片单 · Criterion、BFI 2022 与 TSPDT")}
     >
       {filmLocations(film).map(({ source: id, name, target, row }) => {
         const cc = id === "criterion";
@@ -39,29 +41,33 @@ function FilmLocations({ film, source, locate }) {
             ? "CC · 套装"
             : "CC · SPINE"
           : polls[id].brand + " · " + name;
-        const caption = <span>{heading}</span>;
+        const caption = <span>{tr(heading)}</span>;
         if (target == null)
           return (
             <span className="location absent" key={id}>
               {caption}
-              <span>{cc ? "未收录" : "未上榜"}</span>
+              <span>{cc ? tr("未收录") : tr("未上榜")}</span>
             </span>
           );
         const destination = cc
           ? "Criterion 图谱"
           : polls[id].label + " " + name;
-        const value = cc ? "#" + pad(target) : rankLabel(row);
+        const value = cc ? "#" + pad(target) : tr(rankLabel(row));
         return (
           <button
             className="location"
             key={id}
             aria-current={source === id ? "true" : undefined}
-            aria-label={heading + " " + value + "，在" + destination + "中查看"}
+            aria-label={tr(
+              "{0}，在{1}中查看",
+              tr(heading) + " " + value,
+              tr(destination),
+            )}
             title={
-              "在" +
-              destination +
-              "中查看" +
-              (cc && film.parentSpine ? "套装" : "") +
+              tr(
+                cc && film.parentSpine ? "在{0}中查看套装" : "在{0}中查看",
+                tr(destination),
+              ) +
               " · " +
               value
             }
@@ -73,7 +79,8 @@ function FilmLocations({ film, source, locate }) {
                 <b>{value}</b>
               ) : (
                 <>
-                  {row.tied ? "并列第" : "第"} <b>{row.rank}</b> 名
+                  {row.tied ? tr("并列第") : tr("第")} <b>{row.rank}</b>{" "}
+                  {tr("名")}
                 </>
               )}
               <ArrowRight size={17} aria-hidden="true" />
@@ -97,6 +104,7 @@ export function Panel({
   returnTo,
   dismiss: dismissPanel,
 }) {
+  const tr = useText();
   const ref = useRef();
   useLayoutEffect(() => {
     const d = ref.current;
@@ -108,7 +116,7 @@ export function Panel({
       className="close"
       disabled={busy}
       onClick={parent ? dismissPanel : close}
-      aria-label="关闭"
+      aria-label={tr("关闭")}
     >
       <X size={24} />
     </button>
@@ -136,21 +144,22 @@ export function Panel({
           >
             {parent ? (
               <button className="program-back" onClick={close}>
-                <ArrowLeft size={18} /> 返回套装 · {label(parent)}
+                <ArrowLeft size={18} /> {tr("返回套装 ·")} {label(parent)}
               </button>
             ) : returnTo ? (
               <button className="program-back" onClick={close}>
-                <ArrowLeft size={18} /> 返回{returnTo}
+                <ArrowLeft size={18} /> {tr("返回{0}", returnTo)}
               </button>
             ) : locate && film.program ? (
               <button
                 className="eyebrow"
                 onClick={() => locate("criterion", film.spine)}
               >
-                {editionLabel(film)} · 在图谱中查看 <ArrowRight size={16} />
+                {tr(editionLabel(film))} {tr("· 在图谱中查看")}{" "}
+                <ArrowRight size={16} />
               </button>
             ) : !locate ? (
-              <div className="eyebrow">{editionLabel(film)}</div>
+              <div className="eyebrow">{tr(editionLabel(film))}</div>
             ) : null}
             <h2 title={title}>{title}</h2>
             {dismiss}
@@ -168,6 +177,7 @@ export function Panel({
 }
 
 function Cover({ art: { cover: url, local, kind = "发行封面" } }) {
+  const tr = useText();
   const [visible, setVisible] = useState(false);
   const [src, setSrc] = useState(url);
   if (!url) return null;
@@ -179,13 +189,13 @@ function Cover({ art: { cover: url, local, kind = "发行封面" } }) {
         if (!e.currentTarget.open) setSrc(url);
       }}
     >
-      <summary>查看{kind}</summary>
+      <summary>{tr("查看{0}", tr(kind))}</summary>
       {visible &&
         (!src ? (
-          <p>{kind}暂时无法加载，收起后可重试。</p>
+          <p>{tr("{0}暂时无法加载，收起后可重试。", tr(kind))}</p>
         ) : (
           <img
-            alt={kind}
+            alt={tr(kind)}
             referrerPolicy="no-referrer"
             src={src}
             onError={() =>
@@ -217,8 +227,10 @@ export function Timeline({
   marking,
   onWish,
 }) {
+  const tr = useText();
   const current = useRef(null);
   const info = metadata(film);
+  const addWish = useLocale() === "en" ? tr("加入想看") : tr("想看");
   const dated = entries.filter(
     (entry) => entry.date || entry.undatedFirst,
   ).length;
@@ -255,7 +267,10 @@ export function Timeline({
         <div className="film-facts">
           {(info.countries.length > 0 || info.genres.length > 0) && (
             <div>
-              {[info.countries.join(" / "), info.genres.join(" · ")]
+              {[
+                info.countries.map((c) => tr(c)).join(" / "),
+                info.genres.map((g) => tr(g)).join(" · "),
+              ]
                 .filter(Boolean)
                 .join("　｜　")}
             </div>
@@ -266,14 +281,14 @@ export function Timeline({
                 <span>
                   IMDb <strong>{info.imdb?.toFixed(1) ?? "—"}</strong>{" "}
                   {info.imdb && (
-                    <small>{stamp(info.imdbDate ?? snapshots.imdb)}</small>
+                    <small>{tr(stamp(info.imdbDate ?? snapshots.imdb))}</small>
                   )}
                 </span>
               )}
               {snapshots.douban && (
                 <span>
-                  豆瓣 <strong>{info.douban?.toFixed(1) ?? "—"}</strong>{" "}
-                  {info.douban && <small>{stamp(info.doubanDate)}</small>}
+                  {tr("豆瓣")} <strong>{info.douban?.toFixed(1) ?? "—"}</strong>{" "}
+                  {info.douban && <small>{tr(stamp(info.doubanDate))}</small>}
                 </span>
               )}
             </div>
@@ -285,7 +300,9 @@ export function Timeline({
         <Links film={film} />
       </div>
       {film.releaseDate && (
-        <p className="hint">CC 发行　{stamp(film.releaseDate)}</p>
+        <p className="hint">
+          {tr("CC 发行")}　{tr(stamp(film.releaseDate))}
+        </p>
       )}
       <Cover key={film.memberKey ?? film.spine} art={coverArt(film, true)} />
       {film.program && (
@@ -301,11 +318,11 @@ export function Timeline({
         <span>
           {film.program
             ? entries.length
-              ? "整套看过 " + entries.length + " 次"
-              : "整套记录"
+              ? tr("整套看过 {0} 次", entries.length)
+              : tr("整套记录")
             : entries.length
-              ? "看过 " + entries.length + " 次"
-              : "还没看过"}
+              ? tr("看过 {0} 次", entries.length)
+              : tr("还没看过")}
         </span>
         {!entries.length && (
           <button
@@ -315,22 +332,26 @@ export function Timeline({
             aria-pressed={wished}
           >
             {wished ? <Check /> : <BookmarkSimple />}
-            {wished ? "已想看" : "想看"}
+            {wished ? tr("已想看") : addWish}
           </button>
         )}
         {!!entries.length && !writingSlip && !rewatchSlip && (
           <button
             className="rewatch-slip slip-add"
             onClick={() => setWritingSlip(true)}
-            title="留一句话，等下次重看时再读"
+            title={tr("留一句话，等下次重看时再读")}
           >
             <BookmarkSimple size={19} />
-            重看夹笺
+            {tr("重看夹笺")}
           </button>
         )}
         <button className="outline" onClick={log} disabled={writingSlip}>
           <Plus />
-          {entries.length ? "记重看" : film.program ? "记整套看过" : "记看过"}
+          {entries.length
+            ? tr("记重看")
+            : film.program
+              ? tr("记整套看过")
+              : tr("记看过")}
         </button>
       </div>
       {writingSlip ? (
@@ -344,14 +365,15 @@ export function Timeline({
           <SlipText text={rewatchSlip}>
             <button className="slip-edit" onClick={() => setWritingSlip(true)}>
               <PencilSimple size={17} />
-              编辑夹笺
+              {tr("编辑夹笺")}
             </button>
           </SlipText>
         </section>
       ) : null}
       {review && !writingSlip && (
         <button className="review-open" onClick={review} disabled={marking}>
-          <span>写入豆瓣短评</span> 预览观影札记 <ArrowRight size={16} />
+          <span>{tr("写入豆瓣短评")}</span> {tr("预览观影札记")}{" "}
+          <ArrowRight size={16} />
         </button>
       )}
       <ol className="timeline">
@@ -364,35 +386,37 @@ export function Timeline({
               aria-current={active || undefined}
             >
               <time>
-                {stamp(e.date)}
+                {tr(stamp(e.date))}
                 <small>
                   {!e.date && !e.undatedFirst
-                    ? "观看记录"
+                    ? tr("观看记录")
                     : dated - i === 1
-                      ? "初看"
-                      : "第 " + (dated - i) + " 次观看"}
-                  {e.fromReview ? " · 豆瓣短评" : e.source && " · " + e.source}
+                      ? tr("初看")
+                      : tr("第 {0} 次观看", dated - i)}
+                  {e.fromReview
+                    ? tr(" · 豆瓣短评")
+                    : e.source && " · " + tr(e.source)}
                 </small>
               </time>
               <button
                 className="entry"
                 onClick={() => edit(e)}
                 aria-label={
-                  stamp(e.date) +
-                  (e.note ? "，编辑札记：" + e.note : "，写札记")
+                  tr(stamp(e.date)) +
+                  (e.note ? tr("，编辑札记：") + e.note : tr("，写札记"))
                 }
               >
                 {e.note ? (
                   <Memory entry={e} />
                 ) : (
-                  <span className="faint">写札记</span>
+                  <span className="faint">{tr("写札记")}</span>
                 )}
                 <PencilSimple />
               </button>
               {e.rewatchSlip && (
                 <div className="slip-archive">
                   <BookmarkSimple weight="fill" size={15} />
-                  <span>重看夹笺</span>
+                  <span>{tr("重看夹笺")}</span>
                   <span>{e.rewatchSlip}</span>
                 </div>
               )}
@@ -416,6 +440,7 @@ export function Record({
   syncOption,
   offerReview,
 }) {
+  const tr = useText();
   const [date, setDate] = useState(entry ? (entry.date ?? "") : day());
   const [type, setType] = useState(entry?.type || "一句话");
   const [note, setNote] = useState(entry?.note || "");
@@ -459,23 +484,23 @@ export function Record({
         );
       }}
     >
-      <div className="eyebrow">{editionLabel(film)}</div>
+      <div className="eyebrow">{tr(editionLabel(film))}</div>
       <h2>
         {entry
           ? entry.note
-            ? "编辑札记"
-            : "写观影札记"
+            ? tr("编辑札记")
+            : tr("写观影札记")
           : seen
-            ? "追加一次重看"
-            : "记录初看"}
+            ? tr("追加一次重看")
+            : tr("记录初看")}
       </h2>
       <p>
         {label(film)}　/　{film.poll?.year ?? film.year}
       </p>
       <label className="date-label">
-        观看日期
+        {tr("观看日期")}
         {entry?.source && !date ? (
-          <span>日期未知</span>
+          <span>{tr("日期未知")}</span>
         ) : (
           <input
             type="date"
@@ -493,7 +518,7 @@ export function Record({
           <SlipText text={reminder} />
           {!entry &&
             (backdated ? (
-              <small>正在补记更早的观看，夹笺会留到下次。</small>
+              <small>{tr("正在补记更早的观看，夹笺会留到下次。")}</small>
             ) : (
               <label>
                 <input
@@ -501,15 +526,19 @@ export function Record({
                   checked={archive}
                   onChange={(e) => setArchive(e.target.checked)}
                 />
-                随本次重看归档
+                {tr("随本次重看归档")}
                 <span>
-                  {archive ? "之后可在这次记录里回看" : "夹笺将留到下次重看"}
+                  {archive
+                    ? tr("之后可在这次记录里回看")
+                    : tr("夹笺将留到下次重看")}
                 </span>
               </label>
             ))}
         </section>
       )}
-      <p className="hint">写下散场后还记得的一个细节，也可以只记日期。</p>
+      <p className="hint">
+        {tr("写下散场后还记得的一个细节，也可以只记日期。")}
+      </p>
       <div className="types">
         {Object.keys(categories).map((t) => (
           <button
@@ -519,14 +548,14 @@ export function Record({
             aria-pressed={type === t}
             onClick={() => setType(t)}
           >
-            {t}
+            {tr(t)}
           </button>
         ))}
       </div>
       <textarea
-        aria-label="观影札记"
+        aria-label={tr("观影札记")}
         maxLength={240}
-        placeholder={examples[type]}
+        placeholder={tr(examples[type])}
         value={note}
         onChange={(e) => setNote(e.target.value)}
       />
@@ -534,8 +563,8 @@ export function Record({
       {offerReview && entry && !canPreview && (
         <p className="hint">
           {!date
-            ? "日期未知，札记只保存在帧藏。"
-            : "观看日期已修改。请先保存，再从影片详情核对豆瓣短评。"}
+            ? tr("日期未知，札记只保存在帧藏。")
+            : tr("观看日期已修改。请先保存，再从影片详情核对豆瓣短评。")}
         </p>
       )}
       {canPreview && (
@@ -545,7 +574,7 @@ export function Record({
             checked={preview}
             onChange={(e) => setPreview(e.target.checked)}
           />
-          保存后预览豆瓣短评 <small>确认后才写入</small>
+          {tr("保存后预览豆瓣短评")} <small>{tr("确认后才写入")}</small>
         </label>
       )}
       <div className="footer">
@@ -556,22 +585,22 @@ export function Record({
             onClick={() => (confirm ? remove(entry) : setConfirm(true))}
           >
             <TrashSimple />
-            {confirm ? "确认删除" : "删除"}
+            {confirm ? tr("确认删除") : tr("删除")}
           </button>
         )}
         <button type="button" onClick={cancel}>
-          取消
+          {tr("取消")}
         </button>
         <button className="primary" type="submit">
           {canPreview && preview
-            ? "保存并预览"
+            ? tr("保存并预览")
             : entry?.note
-              ? "保存修改"
+              ? tr("保存修改")
               : note.trim()
-                ? "保存札记"
+                ? tr("保存札记")
                 : includeSlip && !entry
-                  ? "保存重看"
-                  : "只记日期"}
+                  ? tr("保存重看")
+                  : tr("只记日期")}
         </button>
       </div>
     </form>
